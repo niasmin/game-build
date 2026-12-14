@@ -1,0 +1,11 @@
+*
+!public/**
+!public
+!server.mjs
+!storage.mjs
+!package.json
+!package-lock.json
+!node_modules
+node_modules/*
+!node_modules/ws
+!node_modules/ws/**

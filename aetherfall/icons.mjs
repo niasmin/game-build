@@ -1,0 +1,9 @@
+import fs from 'node:fs'
+const names='swords sword shield shield-check bow-arrow wand-sparkles crosshair wind sparkles heart zap volume-2 volume-x settings circle-help dices feather chevron-right chevrons-right chevron-left check x users scroll-text map backpack store book-open message-circle send circle-plus plus flask-round gem coins trophy crown mouse-pointer-2 move target fast-forward log-out lock play circle-check medal refresh-cw arrow-up arrow-big-up visibility eye eye-off maximize minimize music gamepad-2 book-open-text info compass star rotate-ccw user-round footsteps map-pin mountain flag circle-dot layout-grid castle hammer paw-print network badge-check sun moon snowflake cloud-rain cloud-sun cloud user-plus user-round-pen brush circle-user-round log-in hand-coins award rabbit axe pickaxe leaf trees fish ghost waves earth orbit flame clock-3 hourglass mountain-snow skull key-round tent store glass-water vault shopping-bag lantern crown trophy shield-half waypoints potion wrench star users-round contact zap route door-open arrows-up-from-line wand sparkles shield-plus package heart-pulse badge-plus arrow-right arrow-left send-horizontal circle-minus minus flower-2 telescope landmark fan hat-glasses timer rotate-cw chart-no-axes-column-increasing chart-column scroll text-search target layers tower-control swords gamepad-2 badge-percent cup-soda sword flask-conical chevron-down bone footprints house menu eye user-round-cog gavel jewel award shopping-basket ticket-percent hand help-circle chevrons-up'.split(' ')
+let icons={}
+for(const name of names){
+ const f='node_modules/lucide-static/icons/'+name+'.svg'
+ if(fs.existsSync(f)) icons[name]=fs.readFileSync(f,'utf8').split(/<svg[^>]*>/)[1].split('</svg>')[0].trim()
+}
+fs.copyFileSync('node_modules/lucide-static/LICENSE','public/lucide-license.txt')
+fs.writeFileSync('public/icons.js', '/* See lucide-license.txt */\nexport const icons='+JSON.stringify(icons)+'\n')

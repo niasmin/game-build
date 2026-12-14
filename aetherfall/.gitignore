@@ -1,0 +1,7 @@
+.env
+saves/
+dist/
+scratch/
+generated_images/
+node_modules/
+*.sqlite*

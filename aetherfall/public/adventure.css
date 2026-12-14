@@ -1,0 +1,32 @@
+#account,#editLook,#areaInfo,#partyAlert,#hub,#activity{background:#081526db;border:1px solid #dabc7d99;color:var(--bright);padding:7px 13px;border-radius:20px}
+#editLook{position:absolute;top:105%;left:0}
+#hub{bottom:var(--pad);right:var(--pad);font-size:18px}
+#areaInfo{right:var(--pad);top:calc(var(--pad) + 186px);font-size:12px}
+#partyAlert{left:var(--pad);top:210px}
+#activity{top:100px;left:50%;transform:translateX(-50%)}
+#panelNotice{color:var(--bright);text-align:center;padding:6px}
+.panelHead h2{margin-right:auto}
+#back{margin-right:12px}
+#authForm{display:grid;gap:12px}
+#authForm input{padding:10px;border:1px solid var(--border);background:var(--deep)}
+#content :is(.gold,.sub){margin:3px;padding:.45em .7em}
+#content .sub img,#content .gold img{width:42px;height:42px;object-fit:contain;border-radius:50%}
+.menu #content{display:grid;grid-template-columns:1fr 1fr}
+.menu .story{grid-column:1/-1}
+.look #content{text-align:center}
+.look canvas{display:block;margin:auto;width:190px}
+.zoneCards{margin-top:12px}
+.zoneCards button{height:118px}
+@media(max-width:940px){#areaInfo{display:none}#hub{bottom:90px;font-size:14px}#account span{display:none}#account{padding:7px}#actions.advanced .orb{--d:min(10.6vw,9vh)}}
+@media(max-aspect-ratio:11/10){#editLook{left:auto;right:0;top:-55%;padding:4px 10px;font-size:13px}.headerBtns{gap:5px}h1{font-size:5vw}}
+@media(max-height:500px){#editLook{font-size:11px;padding:3px 6px}#hub{bottom:12px}}
+#content .zoneCards button b{color:#ffe3a6;font-size:17px}
+#content .zoneCards button div{padding:8px}
+#content .zoneCards button span{font-size:13px}
+dialog.tree,dialog.forge,dialog.menu{width:min(590px,94vw)}
+.tree #content button:has(img){width:98%;justify-content:flex-start;text-align:left}
+.menu #content button{justify-content:flex-start;padding:12px 16px}
+#content .story{margin-bottom:12px}
+#content .story+button{margin-top:4px}
+#content>p{margin-bottom:10px}
+@media(max-width:550px){.menu #content button{font-size:14px;padding:9px}.zoneCards{grid-template-columns:1fr 1fr}.zoneCards button{font-size:12px}.zoneCards button div{background:linear-gradient(transparent,#071320ed);justify-content:end}}
