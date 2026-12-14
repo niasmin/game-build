@@ -305,7 +305,8 @@ function receive(msg){
     closePanel()
     $('#menu').hidden=true
     $('#game').hidden=false
-    if(canvas.getContext('webgl2',{antialias:false,powerPreference:'high-performance'})){
+    const graphicsMode=new URLSearchParams(location.search).get('quality')||localStorage.getItem('af.graphics')
+    if(canvas.getContext('webgl2',{antialias:graphicsMode==='high',powerPreference:'high-performance'})){
       world=new Realm(canvas,atmosphere,townsfolk,enemies,zones)
       notify('ลากเพื่อหมุนกล้อง • แตะพื้นเพื่อเดิน')
     }else{

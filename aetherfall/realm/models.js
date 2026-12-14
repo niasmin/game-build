@@ -1,3 +1,4 @@
+import {texture} from './texture.js'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 export const {sin,cos,PI}=Math
@@ -40,44 +41,32 @@ const accent=[0xaf1720,0x0b5443,0x473681]
 const textiles=new Map()
 function brocade(m){
  if(textiles.has(m))return textiles.get(m)
- const c=document.createElement('canvas');c.width=384;c.height=512
- const b=c.getContext('2d')
- b.fillStyle='#'+m.color.getHexString();b.fillRect(0,0,384,512)
- const gold='#efbf68'
- b.strokeStyle=gold;b.fillStyle=gold
- for(const pad of [7,17,23]){
-   b.lineWidth=pad===17?6:2;b.strokeRect(pad,pad,384-2*pad,512-2*pad)
+ const normalMap=texture('quatrefoil_jacquard_fabricnor_gl',true)
+ normalMap.repeat.set(3,5)
+ const fabric=new T.MeshStandardMaterial({map:texture('brocade'),normalMap,normalScale:new T.Vector2(.38,.38),roughness:.81,side:T.DoubleSide})
+ fabric.onBeforeCompile=shader=>{
+   shader.uniforms.dye={value:m.color}
+   shader.fragmentShader='uniform vec3 dye;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+     #include <map_fragment>
+     vec3 thread=diffuseColor.rgb;
+     // Preserve the metallic stitching when the player changes the cloth dye.
+     float embroidery=smoothstep(.035,.16,thread.g);
+     diffuseColor.rgb=mix(dye*(thread.r*3.35)+thread.b*.44,thread*1.34,embroidery);
+   `)
  }
- b.save();b.translate(192,203)
- for(const side of [-1,1]){
-   b.save();b.scale(side,1)
-   for(let i=0;i<6;i++){
-     b.beginPath();b.moveTo(14,i*9-11);b.lineTo(135-i*13,-89+i*26);b.lineTo(111-i*12,-55+i*23);b.closePath();b.fill()
-   }
-   b.restore()
- }
- b.lineWidth=3
- for(const radius of [59,65]){b.beginPath();b.arc(0,0,radius,0,2*PI);b.stroke()}
- b.beginPath()
- for(let i=0;i<16;i++){
-   const rad=i%2?13:i%4?42:85
-   b.lineTo(cos(i*PI/8)*rad,sin(i*PI/8)*rad)
- }
- b.closePath();b.fill()
- b.restore()
- for(let x=42;x<372;x+=25){
-   b.beginPath();b.moveTo(x-10,480);b.lineTo(x,464);b.lineTo(x+10,480);b.stroke()
- }
- b.globalAlpha=.11
- for(let i=0;i<512;i+=3){b.fillStyle='#120407';b.fillRect(0,i,384,1)}
- const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;map.anisotropy=4
- const fabric=new T.MeshStandardMaterial({map,roughness:.78,side:T.DoubleSide})
  textiles.set(m,fabric)
  return fabric
 }
+function curve(g,m,r,...path){
+ const line=new T.CatmullRomCurve3(path.map(p=>vec(...p)))
+ return part(g,new T.TubeGeometry(line,14,r,6,false),m,0,0,0)
+}
+function trimRing(g,m,x,y,z,w,h,thickness){
+ return part(g,new T.TorusGeometry(1,thickness,6,32),m,x,y,z,w,h,h).rotateX(PI/2)
+}
 
 function garment(g,cloth){
- const nx=11,ny=14,geo=new T.PlaneGeometry(1,1,nx,ny),pos=geo.attributes.position
+ const nx=32,ny=27,geo=new T.PlaneGeometry(1,1,nx,ny),pos=geo.attributes.position
  geo.userData.local=true
  const cape=part(g,geo,brocade(cloth),0,0,0)
  cape.frustumCulled=false
@@ -87,8 +76,8 @@ function garment(g,cloth){
    trail+=v*dt
    for(let j=0;j<=ny;j++)for(let i=0;i<=nx;i++){
      const x=i/nx-.5,k=j/ny,wave=sin(19*x+3*k+time*3)*.035
-     pos.setXYZ(j*(nx+1)+i,x*(.59+.31*k)+k*k*.075*sin(time*2+2*k),1.53-k*(1.10-.35*trail*trail)+.065*k*cos(x*5)+wave*k,
-       .18+.18*k+trail*k*k+.029*cos(32*x)+k*.071*sin(time*5-k*8+4*x))
+     pos.setXYZ(j*(nx+1)+i,x*(.55+.36*k)+k*k*.075*sin(time*2+2*k),1.55-k*(1.22-.36*trail*trail)+.036*k*cos(x*13)+wave*k,
+       .223+.197*k+trail*k*k+(.024+.033*k)*cos(31*x+.56*sin(4*k+time))+.009*sin(57*x)+k*.058*sin(time*5-k*8+4*x))
    }
    pos.needsUpdate=true;geo.computeVertexNormals()
  }
@@ -97,13 +86,16 @@ export function humanoid(root,d){
  const cls=d.cls||0,style=d.style||{},body=group(root),chest=group(body),arms=[],legs=[],hair=[]
  const color=style.robe?[0,0x8d2033,0x00795a][style.robe]:accent[cls]
  const cloth=mat(new T.Color(color).offsetHSL((d.look?.color||0)*.1,0,0).getHex(),.02,.9)
- const plate=cls===0?steel:cls===1?leather:cloth
+ const hide=new T.MeshStandardMaterial({map:texture('brown_leatherDiffuse'),normalMap:texture('brown_leathernor_gl',true),roughness:.62})
+ hide.userData.local=true
+ const plate=cls===0?new T.MeshStandardMaterial({color:0x97acc1,metalness:.77,roughness:.32,normalMap:hide.normalMap,normalScale:new T.Vector2(.15,.15)}):cls===1?hide:cloth
+ if(!cls)plate.userData.local=true
  const female=d.look?.sex===1
  const skin=mat(0xd39876),locks=mat([0xe3d3ba,0x432c22,0xcfc0ed][cls],.1,.54)
  const jewel=mat([0xff6b22,0x42feca,0x98acff][cls],.36,.18,1.6)
  part(chest,'o',dark,0,1.15,0,.205,.31,.152)
  part(chest,'o',plate,0,1.375,0,female?.231:.26,.268,.18)
- part(chest,'p',leather,0,1.063,0,.232,.11,.17)
+ part(chest,'p',hide,0,1.063,0,.232,.11,.17)
  part(chest,'b',gold,0,1.07,-.155,.114,.09,.025)
  part(chest,'p',skin,0,1.596,0,.08,.16,.078)
  part(chest,'o',cloth,0,1.558,0,.207,.085,.18)
@@ -115,9 +107,21 @@ export function humanoid(root,d){
    part(chest,'o',dark,side*.05,1.76,-.155,.018,.008,.009)
    part(chest,'b',boot,side*.052,1.785,-.156,.056,.009,.01).rotation.z=side*.15
    part(chest,'b',gold,side*.107,1.386,-.17,.018,.29,.02).rotation.z=-side*.66
-   part(chest,'o',gold,side*.25,1.503,.014,.153,.126,.17)
-   part(chest,'o',plate,side*.25,1.529,.014,.157,.126,.17)
-   for(let i=0;i<3;i++)part(chest,'o',gold,side*(.18+i*.062),1.509,-.144,.014,.014,.014)
+   for(let j=0;j<3;j++){
+     const u=side*(.318+j*.013),y=1.46-.059*j,r=.151-.014*j
+     part(chest,'o',plate,u,y,.016,r,.091,.159-j*.014)
+     trimRing(chest,gold,u,y-.011,.016,r,.16-j*.014,.048)
+     for(let i=-1;i<=1;i++)part(chest,'o',gold,u+side*r*sin(.64*i),y+.02,.016+(.158-j*.014)*cos(.64*i),.011,.012,.012)
+   }
+   part(chest,'o',gold,side*.284,1.532,.017,.187,.133,.203)
+   part(chest,'o',plate,side*.284,1.55,.017,.186,.133,.202)
+   trimRing(chest,gold,side*.284,1.536,.017,.187,.206,.046)
+   for(let j=-2;j<=2;j++){
+     const x=side*.284+j*.056,f=Math.sqrt(1-(j*.31)**2)
+     curve(chest,j===0?gold:dark,.006,[x,1.548,.019+.201*f],[x,1.65-.013*j*j,.023+.14*f],[x,1.554+.132*f,.012],[x,1.65-.013*j*j,-.125*f],[x,1.55,.012-.199*f])
+   }
+   part(chest,'o',gold,side*.233,1.536,.228,.048,.048,.017)
+   part(chest,'o',jewel,side*.233,1.536,.242,.026,.026,.011)
    const arm=group(body,side*.294,1.47,0);arms.push(arm)
    arm.rotation.z=side*.16
    part(arm,'p',dark,0,-.16,0,.079,.314,.082)
@@ -128,25 +132,56 @@ export function humanoid(root,d){
    const leg=group(body,side*.142,.969,0),shin=group(leg,0,-.44,0);legs.push([leg,shin])
    part(leg,'p',dark,0,-.22,0,.104,.45,.112)
    part(leg,'o',plate,0,-.42,-.052,.106,.118,.096)
-   part(shin,'p',boot,0,-.211,0,.089,.41,.095)
+   for(let j=0;j<4;j++){
+     part(arm,'p',j===1?gold:hide,0,-.386-j*.047,-.027-j*.02,.091,.036,.097).rotation.x=.41
+     trimRing(shin,j===0?gold:hide,0,-.098-j*.095,-.009,.097,.104,.112)
+   }
+   part(shin,'p',hide,0,-.211,0,.089,.41,.095)
    part(shin,'p',plate,0,-.16,-.031,.094,.276,.095)
    part(shin,'o',boot,0,-.441,-.042,.096,.084,.164)
    if(style.wings)for(let i=0;i<8;i++)part(chest,'g',i%3?gold:jewel,side*(.39+i*.038),1.28+i*.09,.26,.09,.63,.055).rotation.z=-side*(1.36-i*.104)
  }
  part(chest,'g',jewel,0,1.31,-.195,.048,.075,.026)
  if(cls===1)part(chest,'o',cloth,0,1.78,.088,.174,.229,.156)
- for(let i=0;i<13;i++){
+ if(cls)for(let i=0;i<13;i++){
    const a=(i-6)*.248,len=(cls? .39:.265)+.07*cos(i*4)+(d.look?.hair||0)*.039
    const lock=group(chest,sin(a)*.114,1.866,.025+cos(a)*.102)
-   part(lock,'s',locks,0,-len*.45,0,.063,len,.067).rotation.z=PI
+   for(let j=-1;j<=1;j++){
+     const x=.018*j
+     curve(lock,locks,.023,[0,0,0],[x,-.103,.063],[x*.6+.02,-len*.71,.046],[x*.56,-len+.023*j,.054+.023*sin(i)])
+   }
    hair.push(lock)
  }
  if(!cls){
-   part(chest,'o',steel,0,1.835,.006,.165,.155,.177)
-   part(chest,'o',gold,0,1.804,.01,.17,.032,.183)
+   // Articulated nape plates and an arched, fluted parade helm.
+   part(chest,'o',plate,0,1.812,-.01,.162,.197,.186)
+   part(chest,'o',dark,0,1.767,-.05,.169,.043,.166)
+   part(chest,'o',plate,0,1.704,-.064,.154,.067,.152)
+   for(let i=0;i<3;i++){
+     const y=1.759-i*.058
+     part(chest,'o',plate,0,y,.052,.164+i*.012,.078,.146+i*.006)
+     trimRing(chest,i===2?gold:dark,0,y-.038,.052,.149+i*.012,.129+i*.006,.035)
+   }
+   for(let i=-2;i<=2;i++){
+     const x=i*.061
+     curve(chest,i?dark:gold,.005,[x*.64,1.798,.182],[x,1.73,.204-.009*i*i],[x*1.14,1.647,.213-.008*i*i])
+     for(let j=0;j<3;j++)part(chest,'o',gold,x,1.765-.058*j,.198+.006*j-.012*i*i,.007,.008,.007)
+   }
+   trimRing(chest,gold,0,1.815,-.009,.166,.192,.074)
+   for(let j=-3;j<=3;j++){
+     const a=j*.44
+     curve(chest,j?dark:gold,j?.005:.012,[0,2.009,0],[.11*sin(a),1.958,.134*cos(a)],[.163*sin(a),1.83,.185*cos(a)])
+     part(chest,'o',gold,.17*sin(a),1.815,.196*cos(a),.01,.01,.01)
+   }
    for(const side of [-1,1]){
-     for(let j=0;j<4;j++)part(chest,'g',gold,.159*side,1.846+.034*j,.096,.025,.123,.034).rotation.x=.86
-     part(chest,'g',steel,.13*side,1.75,-.06,.044,.135,.116)
+     part(chest,'o',gold,.164*side,1.764,-.025,.019,.064,.065)
+     part(chest,'o',plate,.176*side,1.764,-.025,.014,.052,.052)
+     for(let j=0;j<4;j++)curve(chest,gold,.009,[.169*side,1.735+j*.012,.008],[.173*side,1.749+j*.023,.101],[.185*side,1.79+j*.034,.165])
+   }
+   part(chest,'p',gold,0,2.002,0,.049,.097,.053)
+   for(let j=-4;j<=4;j++){
+     const k=Math.abs(j)/4
+     curve(chest,j%2?cloth:mat(0x630e19),.021,[0,2.038,0],[j*.009,2.135-.06*k,.071],[j*.015,2.076-.02*k,.216],[j*.021,1.90+.06*k,.297],[j*.014,1.846+.07*k,.285])
    }
  }
  if(style.aura){
@@ -168,13 +203,15 @@ export function humanoid(root,d){
    part(right,'g',jewel,0,.575,-.17,.079,.161,.079)
  }
  if(cls===0){
-   const sheath=group(chest,.183,1.424,.255)
-   sheath.rotation.z=-.64
-   part(sheath,'p',leather,0,.333,0,.032,.331,.032)
-   part(sheath,'o',gold,0,.516,0,.043,.054,.043)
-   part(sheath,'b',gold,0,.197,0,.296,.035,.044)
-   part(sheath,'b',dark,0,-.178,0,.077,.715,.061)
-   for(let j=0;j<4;j++)part(sheath,'b',gold,0,.145-j*.216,0,.084,.032,.066)
+   const sheath=group(chest,-.375,1.006,.025)
+   sheath.rotation.x=-.42
+   sheath.rotation.z=-.115
+   part(sheath,'p',hide,0,.27,0,.029,.26,.029)
+   part(sheath,'o',gold,0,.409,0,.039,.043,.039)
+   part(sheath,'b',gold,0,.132,0,.22,.034,.044)
+   part(sheath,'b',hide,0,-.338,0,.066,.927,.053)
+   for(const j of [0,1,3,10,11])part(sheath,'b',gold,0,.096-j*.081,0,.074,.024,.062)
+   fuse(sheath)
  }
  for(const g of [chest,...arms,...legs.flat()])fuse(g)
  const cape=garment(chest,cloth)
@@ -202,7 +239,17 @@ export function beast(root,d){
  const coat=mat(palette[Math.floor(k/3)]),fur=mat(k===1?0x776961:k===25?0x251d35:coat.color.getHex())
  const slime=[0,15,24].includes(k),bird=[19,21,23].includes(k),dragon=[5,8,27,29].includes(k)
  if(slime){
-   part(body,'o',mat(k?coat.color.getHex():0x83bc43,.15,.24),0,.36,0,.51,.42,.46)
+   const jelly=mat(k?coat.color.getHex():0x73993b,.16,.19)
+   part(body,'o',jelly,0,.36,0,.51,.42,.46)
+   for(let j=0;j<10;j++){
+     const a=j*PI/5
+     part(body,'o',jelly,.379*cos(a),.124,.337*sin(a),.148,.128,.153)
+     part(body,'o',mat(0xc5da63,.22,.34),.389*cos(a),.611+.038*sin(j*2),.341*sin(a),.022,.019,.019)
+   }
+   for(const x of [-.15,.15]){
+     part(body,'o',dark,x,.406,-.439,.065,.083,.034)
+     part(body,'o',eye,x,.406,-.471,.023,.036,.012)
+   }
    part(body,'p',mat(0x28612a),0,.84,0,.021,.19,.018)
    for(const s of [-1,1])part(body,'o',mat(0x659d36),s*.11,.95,0,.171,.046,.082).rotation.z=s*.46
  }else if(d.boss&&!dragon||[4,6,7,10,12,18,22].includes(k)){
@@ -238,7 +285,7 @@ export function beast(root,d){
    part(body,'o',fur,0,.777,.867,.101,.126,.49).rotation.x=.34
    if(dragon)body.scale.setScalar(2.23)
  }
- if(slime||legs.length)for(const s of [-1,1])part(body,'o',slime?dark:eye,s*(slime?.18:.122),slime?.425:1.15,slime?-.425:-.956,slime?.05:.036,slime?.066:.024,.032)
+ if(legs.length)for(const s of [-1,1])part(body,'o',eye,s*.122,1.15,-.956,.036,.024,.032)
  fuse(body)
  return (dt,t,speed,atk)=>{
    body.position.y=(bird?1.21+.2*sin(t*3):.032*sin(t*3))+speed*.081*Math.abs(sin(t*11))

@@ -15,7 +15,7 @@ export class Realm{
    this.zones=zones
    this.atmosphere=atmosphere;this.npcs=npcs;this.enemies=enemies
    this.canvas=canvas;this.scene=new T.Scene()
-   const s=this.scene,r=this.renderer=new T.WebGLRenderer({canvas,antialias:false,alpha:false,powerPreference:'high-performance'})
+   const s=this.scene,r=this.renderer=new T.WebGLRenderer({canvas,alpha:false,powerPreference:'high-performance'})
    const gl=r.getContext(),ext=gl.getExtension('WEBGL_debug_renderer_info')
    const quality=new URLSearchParams(location.search).get('quality')||localStorage.getItem('af.graphics')
    const software=ext&&/swiftshader|llvmpipe|software/i.test(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL))
@@ -25,15 +25,20 @@ export class Realm{
    r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.13
    this.camera=new T.PerspectiveCamera(53,1,.09,175)
    const sky=texture('alps_fieldtonemapped')
-   sky.mapping=T.EquirectangularReflectionMapping;s.background=sky;s.environment=lite?null:sky;s.environmentIntensity=.52
+   sky.mapping=T.EquirectangularReflectionMapping;s.background=sky;s.environment=lite?null:sky;s.environmentIntensity=.65
    s.fog=new T.FogExp2(0xb5c9d0,.023)
    this.sun=new T.DirectionalLight(0xffdfad,3.3)
-   this.sun.castShadow=true;this.sun.shadow.mapSize.set(lite?384:1024,lite?384:1024)
+   this.sun.castShadow=true;this.sun.shadow.mapSize.set(lite?640:2048,lite?640:2048)
    Object.assign(this.sun.shadow.camera,{left:-18,right:18,top:18,bottom:-18,near:.2,far:78})
    this.sun.shadow.normalBias=.024;this.sun.shadow.bias=-.00025
-   this.fill=new T.HemisphereLight(0xc5e5ff,0x897056,1.21)
+   this.fill=new T.HemisphereLight(0xd0e4ff,0x927863,1.43)
    s.add(this.sun,this.sun.target,this.fill)
    this.light=new T.PointLight(0xffb364,8,6);s.add(this.light)
+   const spot=document.createElement('canvas');spot.width=spot.height=96
+   const c=spot.getContext('2d'),gradient=c.createRadialGradient(48,48,0,48,48,48)
+   gradient.addColorStop(0,'#fff');gradient.addColorStop(.5,'#ffffff82');gradient.addColorStop(1,'#ffffff00')
+   c.fillStyle=gradient;c.fillRect(0,0,96,96)
+   this.shadowTexture=new T.CanvasTexture(spot)
    this.units=new Map();this.yaw=0;this.pitch=.145;this.zoomFactor=1
    this.overlay=document.createElement('canvas')
    this.overlay.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none'
@@ -90,7 +95,7 @@ export class Realm{
      if(!u||u.style!==style){
        if(u)release(u.root)
        const root=group(this.scene),model=group(root)
-       const shadow=new T.Mesh(new T.CircleGeometry(.47,20),new T.MeshBasicMaterial({color:0x0d0b08,transparent:true,opacity:.39,depthWrite:false}))
+       const shadow=new T.Mesh(new T.PlaneGeometry(1.42,1.42),new T.MeshBasicMaterial({map:this.shadowTexture,color:0x090807,transparent:true,opacity:.74,depthWrite:false}))
        shadow.geometry.userData.local=shadow.material.userData.local=true
        shadow.rotation.x=-PI/2;shadow.position.y=.039;shadow.scale.y=.69;root.add(shadow)
        let animate=()=>{}
@@ -141,15 +146,19 @@ export class Realm{
    const hero=this.units.get(this.id)
    if(!hero)return
    const t=time/1000,dt=clamp((time-(this.last||time-16))*.001,.001,.06)
-   this.last=time
+   this.last=time;this.land.clock.value=t
    const r=this.renderer,w=innerWidth,h=innerHeight,camera=this.camera,s=this.scene
    if(w!==this.overlay.width||h!==this.overlay.height){
      this.overlay.width=w;this.overlay.height=h
-     r.setPixelRatio(this.lite?Math.min(.73,550/w):Math.min(devicePixelRatio,1.4,1440/w));r.setSize(w,h,false)
+     r.setPixelRatio(this.lite?Math.min(.92,752/w):Math.min(devicePixelRatio,1.4,1440/w));r.setSize(w,h,false)
      camera.aspect=w/h;camera.updateProjectionMatrix()
    }
    const ctx=this.overlay.getContext('2d')
-   ctx.clearRect(0,0,w,h);ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#091322'
+   ctx.clearRect(0,0,w,h)
+   const edge=ctx.createRadialGradient(.5*w,.48*h,h*.26,.5*w,.49*h,Math.hypot(w,h)*.54)
+   edge.addColorStop(0,'#08111d00');edge.addColorStop(1,'#02081560')
+   ctx.fillStyle=edge;ctx.fillRect(0,0,w,h)
+   ctx.textAlign='center';ctx.lineWidth=3;ctx.strokeStyle='#091322'
    const sky=this.atmosphere(this.zone,this.state.hour),night=sky.darkness||0
    const wind=.54+.38*sin(t*.83)+.19*sin(t*1.5)
    for(const u of this.units.values()){
@@ -179,15 +188,15 @@ export class Realm{
    camera.position.set(p.x+sin(this.yaw)*distance*cos(this.pitch),p.y+1.39+distance*sin(this.pitch),p.z+cos(this.yaw)*distance*cos(this.pitch))
    camera.position.y=Math.max(camera.position.y,height(camera.position.x,camera.position.z)+.54)
    camera.lookAt(p.x,p.y+1.39,p.z);camera.updateMatrixWorld()
-   this.sun.target.position.copy(p);this.sun.position.set(p.x-13,p.y+18,p.z+12)
-   this.sun.intensity=3.35-night*2.27
-   this.sun.color.set(0xffdc9d).lerp(new T.Color(0x93b9ff),night)
-   this.light.position.copy(p);this.light.position.y+=2.4
-   this.light.intensity=hero.d.awake?27:1.4+4*night
+   this.sun.target.position.copy(p);this.sun.position.set(p.x-17,p.y+14,p.z-9)
+   this.sun.intensity=4.24-night*3.04
+   this.sun.color.set(0xffe3b7).lerp(new T.Color(0x93b9ff),night)
+   this.light.position.copy(p);this.light.position.y+=2.46;this.light.position.z+=1.5
+   this.light.intensity=hero.d.awake?27:2.28+3.6*night
    s.backgroundIntensity=1.13-.64*night
    const haze=sky.kind==='mist'||sky.kind==='rain'
-   s.fog.density=[5,8,10].includes(this.zone)?.057:haze?.039:.017
-   s.fog.color.set(({2:0xdf8256,5:0x449bc1,8:0x8963bc,10:0x326070})[this.zone]||0xbacac9).lerp(new T.Color(0x2b405c),night)
+   s.fog.density=[5,8,10].includes(this.zone)?.057:haze?.037:.022
+   s.fog.color.set(({2:0xdf8256,5:0x449bc1,8:0x8963bc,10:0x326070})[this.zone]||0xafc0cc).lerp(new T.Color(0x2b405c),night)
    this.rain.position.copy(p)
    this.rain.visible=['rain','snow','sand','ash','bubbles'].includes(sky.kind)
    if(this.rain.visible){
@@ -264,6 +273,6 @@ export class Realm{
  dispose(){
    this.overlay.remove()
    this.scene.traverse(o=>{if(o.isInstancedMesh)o.dispose();if(o.geometry)o.geometry.dispose();o.material?.dispose()})
-   this.sun.shadow.dispose();this.renderer.dispose()
+   this.shadowTexture.dispose();this.sun.shadow.dispose();this.renderer.dispose()
  }
 }
