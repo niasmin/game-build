@@ -29,7 +29,7 @@ function asset(key) {
   return img;
 }
 
-const townsfolk = [
+export const townsfolk = [
   ['trader','ร้านขายยา',834,555],
   ['smith','ช่างตีเหล็ก',1246,550],
   ['inn','โรงแรม',1050,915],

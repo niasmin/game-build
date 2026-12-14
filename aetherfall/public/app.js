@@ -1,9 +1,10 @@
+import {Realm} from './realm.js'
 import {slots,tiers,starCount} from './equipment.js'
 import {controls} from './controls.js'
 import {audio} from './audio.js'
 import {classes, zones, enemies, quests} from './data.js'
 import {icons} from './icons.js'
-import {World,drawPortrait,atmosphere} from './world.js'
+import {World,drawPortrait,atmosphere,townsfolk} from './world.js'
 import * as progression from './progression.js'
 import * as socialUI from './socialUI.js'
 import * as progressUI from './progressUI.js'
@@ -47,7 +48,7 @@ document.addEventListener('pointerdown',()=>audio.start(),{once:true})
 document.addEventListener('keydown',()=>audio.start(),{once:true})
 $('#volume').onclick=()=>{settings.muted=!settings.muted;volume();audio.play('click')}
 $$('[data-icon]').forEach(b=>b.innerHTML=ico(b.dataset.icon))
-if(isOffline) $('#serverLabel').textContent='10.1 • เดี่ยว'
+if(isOffline) $('#serverLabel').textContent='3D • เดี่ยว'
 let cls=0,session=null,state=null,world=null,uid=null,target=null,connecting=false,panel=''
 let account={},lookDraft={},activeNPC,backstack=[],noticeTimer,checking=false
 const chars=()=>account.username?account.chars:settings.chars
@@ -194,10 +195,23 @@ function openPanel(name,returning=false){
   if(name==='settings'){
     content.innerHTML=`<div class="options">
      ${['music','sfx'].map((k,i)=>`<label>${ico(i?'volume-2':'music')}${i?'เสียงเอฟเฟกต์':'เพลงประกอบ'}<input type="range" value="${settings[k]}" data-volume="${k}" min="0" max="100"><output>${settings[k]}%</output></label>`).join('')}
+     <button class="sub" id="graphics"></button>
      <button class="sub" id="mute"></button>
      ${document.fullscreenEnabled?`<button class="sub" id="full">${ico('maximize')}${document.fullscreenElement?'ออกจากโหมดเต็มจอ':'เล่นเต็มจอ'}</button>`:''}
      ${state?`<button class="sub" data-modal="help">${ico('circle-help')}วิธีเล่น</button><button class="gold" id="leave">${ico('log-out')}กลับไปเลือกอาชีพ</button>`:''}
      <small>บันทึกอัตโนมัติแยกตามอาชีพ • ${esc(account.username)||(isOffline?'ออฟไลน์':'ผู้เล่นทั่วไป')}</small></div>`
+    const graphics=$('#graphics')
+    const modes=['auto','high','low']
+    function refreshMode(){
+      graphics.textContent='คุณภาพ 3D • '+({auto:'อัตโนมัติ',high:'สูง',low:'ประหยัดพลังงาน'})[localStorage.getItem('af.graphics')||'auto']
+    }
+    refreshMode()
+    graphics.onclick=()=>{
+      const prev=localStorage.getItem('af.graphics')||'auto'
+      localStorage.setItem('af.graphics',modes[(modes.indexOf(prev)+1)%3])
+      refreshMode()
+      notify('ใช้เมื่อเข้าเล่นครั้งถัดไป')
+    }
     const updateMute=()=>$('#mute').innerHTML=ico(settings.muted?'volume-2':'volume-x')+(settings.muted?'เปิดเสียงทั้งหมด':'ปิดเสียงทั้งหมด')
     updateMute()
     $('#mute').onclick=()=>{$('#volume').click();updateMute()}
@@ -213,7 +227,7 @@ function openPanel(name,returning=false){
     content.innerHTML=`<div class="story">ดวงดาวแตกสลายเหนืออรุณา รวบรวมวิญญาณดาราจากเหล่าผู้พิทักษ์และตามหาต้นกำเนิดคำสาปในอเวจีแห่งดวงดาว</div>
     <div class="guide">${[
       ['หลบและท่าไม้ตาย','Shift หลบ • R ท่าไม้ตายอาชีพขั้น 3'],['เคลื่อนที่','แตะพื้น • จอยซ้าย • WASD / ลูกศร'],
-      ['กล้อง','เลื่อนล้อเมาส์หรือกดปุ่ม + และ −'],
+      ['กล้อง','ลากเพื่อหมุนกล้อง 360° • เลื่อนล้อเมาส์หรือกด + และ −'],
       ['ปลุกพลัง','โจมตีสะสมดาวจนเต็มแล้วกด X หรือแตะแถบดาว เพิ่มพลังโจมตีและลดคูลดาวน์ 30 วินาที'],
       ['โจมตี','แตะศัตรูเพื่อโจมตีต่อเนื่อง หรือกด Space ค้าง'],
       ['ใช้สกิล','แตะไอคอนหรือกด 1 – 4 • ดูรายละเอียดที่ K'],
@@ -265,6 +279,7 @@ function leave(message){
   clearTimeout(joinTimeout)
   cancelAnimationFrame(raf)
   session?.close()
+  world?.dispose?.()
   session=world=state=target=uid=null
   connecting=false
   chatHistory=[]
@@ -290,7 +305,13 @@ function receive(msg){
     closePanel()
     $('#menu').hidden=true
     $('#game').hidden=false
-    world=new World(canvas)
+    if(canvas.getContext('webgl2',{antialias:false,powerPreference:'high-performance'})){
+      world=new Realm(canvas,atmosphere,townsfolk,enemies,zones)
+      notify('ลากเพื่อหมุนกล้อง • แตะพื้นเพื่อเดิน')
+    }else{
+      world=new World(canvas)
+      notify('อุปกรณ์นี้ไม่รองรับ WebGL 2 • เปิดโหมด 2D')
+    }
     buildHUD()
     raf=requestAnimationFrame(frame)
   }
@@ -362,7 +383,8 @@ function directional(negative,positive){return Number(positive.some(k=>keys.has(
 function move(){
   vectorTime=performance.now()
   auto=false
-  send('move',joy||{dx:directional(['KeyA','ArrowLeft'],['KeyD','ArrowRight']),dy:directional(['KeyW','ArrowUp'],['KeyS','ArrowDown'])})
+  const vector=joy||{dx:directional(['KeyA','ArrowLeft'],['KeyD','ArrowRight']),dy:directional(['KeyW','ArrowUp'],['KeyS','ArrowDown'])}
+  send('move',world?.relative?world.relative(vector):vector)
 }
 function stopInput(){
   auto=held=false
@@ -401,9 +423,29 @@ window.addEventListener('keyup',e=>{
   if(e.code==='Space')held=false
 })
 canvas.oncontextmenu=e=>e.preventDefault()
+let drag
 canvas.onpointerdown=e=>{
+  if(drag||!state)return
+  drag={x:e.clientX,y:e.clientY,id:e.pointerId,moved:false}
+  canvas.setPointerCapture(e.pointerId)
+}
+canvas.onpointermove=e=>{
+  if(!world?.turn||drag?.id!==e.pointerId)return
+  const x=e.clientX-drag.x,y=e.clientY-drag.y
+  if(!drag.moved&&Math.hypot(x,y)<5)return
+  drag.moved=true;drag.x=e.clientX;drag.y=e.clientY
+  world.turn(x,y)
+  if((keys.size||joy)&&performance.now()-vectorTime>65)move()
+}
+canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null}
+canvas.onpointerup=e=>{
+  if(drag?.id!==e.pointerId)return
+  const tap=!drag.moved;drag=null
+  if(!tap)return
   if(!state||state.me.dead)return
-  const {x,y,id,npc,node}=world.pick(e.clientX,e.clientY)
+  const {x,y,id,npc,node,zone}=world.pick(e.clientX,e.clientY)
+  if(zone!=null){send('travel',{zone});return}
+  if(!Number.isFinite(x)&&!id&&!npc&&!node)return
   if(npc!=null){activeNPC=npc;openPanel('npc');return}
   if(node!=null){auto=false;target=null;send('gather',{id:node});world.marker(x,y);return}
   target=id
