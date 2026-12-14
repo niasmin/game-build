@@ -1,11 +1,12 @@
+import {modes,styles,unlock,towerKind} from './ascension.js'
 import {bonusText,tiers} from './equipment.js'
 import {journal} from './rewards.js'
 import {zones,classes,enemies} from './data.js'
 import {jobs,souls,recipes,materials,gems} from './progression.js'
-export const titles={journal:['star','รางวัลและสมุดอสูร'],account:['user-round','บัญชีผู้เล่น'],look:['brush','ปรับแต่งตัวละคร'],menu:['layout-grid','เมนูนักผจญภัย'],npc:['store','นครหลวงอรุณา'],tree:['network','ผังสกิล'],forge:['hammer','โรงตีเหล็ก'],pets:['paw-print','สัตว์เลี้ยง'],souls:['orbit','วิญญาณดารา'],party:['users','ปาร์ตี้'],guild:['castle','กิลด์'],market:['store','ตลาดกลาง'],rank:['trophy','อันดับ'],arena:['swords','สนามประลอง'],admin:['crown','ผู้ดูแล']}
+export const titles={summit:['star','เส้นทางดารา • 4.0'],wardrobe:['brush','ห้องแต่งตัว'],journal:['star','รางวัลและสมุดอสูร'],account:['user-round','บัญชีผู้เล่น'],look:['brush','ปรับแต่งตัวละคร'],menu:['layout-grid','เมนูนักผจญภัย'],npc:['store','นครหลวงอรุณา'],tree:['network','ผังสกิล'],forge:['hammer','โรงตีเหล็ก'],pets:['paw-print','สัตว์เลี้ยง'],souls:['orbit','วิญญาณดารา'],party:['users','ปาร์ตี้'],guild:['castle','กิลด์'],market:['store','ตลาดกลาง'],rank:['trophy','อันดับ'],arena:['swords','สนามประลอง'],admin:['crown','ผู้ดูแล']}
 export const mapKey=i=>i===10?'dungeon':i===11?'arena':'map'+i
-export const activity=({me:m})=>m.dungeon?(m.dungeon.cleared?'พิชิตแล้ว • ออก':'ดันเจี้ยน '+Math.ceil(m.dungeon.left)+' วิ'):m.arena?'ทีม '+m.team+' • '+Math.ceil(m.arena.left)+' วิ':m.social?.xpRate===2?'EXP ×2':''
-export function uiKey({me:m,panel:p}){if(!m)return "";return JSON.stringify([m.lv,m.gold,m.prog,m.bag,m.gear,m.job,m.pet,m.zone,m.social])}
+export const activity=({me:m})=>m.dungeon?(m.dungeon.cleared?'พิชิตแล้ว • ออก':(m.dungeon.floor?'ชั้น '+m.dungeon.floor:m.dungeon.mode?'ระลอก '+m.dungeon.wave+'/'+m.dungeon.total:'ดันเจี้ยน')+' • '+Math.ceil(m.dungeon.left)+' วิ'):m.arena?'ทีม '+m.team+' • '+Math.ceil(m.arena.left)+' วิ':m.social?.xpRate===2?'EXP ×2':''
+export function uiKey({me:m,panel:p}){if(!m)return "";return JSON.stringify([m.lv,m.gold,m.prog,m.bag,m.gear,m.job,m.pet,m.zone,m.worlds,m.social])}
 export function renderUI(a){
  const {content:c,panel:p,me:m,ico,esc,art,send,$,open,offline}=a
  const g=m?.prog,s=m?.social
@@ -16,6 +17,57 @@ export function renderUI(a){
  const dev=(action,k=0,slot)=>()=>send('develop',{a:action,k,slot})
  const soc=(action,data={})=>()=>send('social',{action,...data})
  c.innerHTML=''
+ if(p==='summit'){
+   const s=g.star
+   c.innerHTML='<div class="summitHero"><b>เส้นทางดารา</b><br>ชั้น '+s.floor+' / 100　•　จุติ '+s.rebirth+' / 5<progress max="100" value="'+s.floor+'"></progress></div>'
+   link('wardrobe','สัตว์ขี่ • ปีก • แฟชั่น • ออร่า')
+   if(m.dungeon||m.arena){link('map','กลับสู่โลกหลัก');return}
+   for(const [mode,spec] of Object.entries(modes)){
+     const solo=mode==='tower'
+     const card=document.createElement('section')
+     card.className='starCard'
+     const desc=solo?'เดี่ยว • บอสทุก 10 ชั้น • เว้น 1 ช่อง':mode==='legend'?'2 ระลอก • เว้น 3 ช่อง':'3 ระลอก • เว้น 4 ช่อง'
+     card.innerHTML=art(solo?'e'+towerKind(Math.min(100,s.floor+1)):mode==='raid'?'e29':'e27')+'<div><b>'+spec.name+'</b><br>'+desc+'<br>'+spec.time+' วิ • '+(solo?'ชั้นที่ 10, 20 … 100':'บอสสุดท้าย')+' ดรอปตำนานขึ้นไป</div>'
+     const locked=m.lv<spec.min
+     const done=solo&&s.floor>=100
+     const b=btn(done?'ครบแล้ว':locked?'Lv. '+spec.min:solo?'ชั้น '+(s.floor+1):'เข้าเล่น',()=>send('challenge',{mode}),'gold')
+     b.disabled=locked||done;card.append(b);c.append(card)
+   }
+   line((offline?'โหมดเดี่ยว':'วิหารและเรด • เดี่ยวหรือหัวหน้าปาร์ตี้พาทีมเข้า')+' • ผ่านวิหาร '+s.legend+' • เรด '+s.raid)
+   line('เวิลด์บอสที่ยังอยู่ • มุมซ้ายบนของแผนที่ • ปราบแล้ว '+s.world+' ครั้ง')
+   for(const z of m.worlds){
+     const b=btn(ico('map-pin')+zones[z].name+' Lv.'+zones[z].lv,()=>{send('travel',{zone:z});a.close()})
+     b.disabled=m.lv<zones[z].lv;c.append(b)
+   }
+   if(!m.worlds.length)line('บอสถูกปราบแล้ว รอรอบถัดไปทุก 5 นาที')
+   line('จุติเมื่อ Lv.100 • เพิ่มโจมตี 40 ป้องกัน 15 และ HP 300 ถาวรต่อรอบ')
+   line('กลับเลเวล 1 เริ่มเควสต์ใหม่ เก็บอุปกรณ์ อาชีพ แต้มที่ลงแล้ว และชั้นหอคอยไว้')
+   const b=btn(s.rebirth>=5?'จุติครบแล้ว':'จุติใหม่',()=>{
+     b.disabled=true
+     add('ยืนยันรีเซ็ตเลเวลและเควสต์',()=>{send('rebirth',{confirm:s.rebirth});a.close()},'gold')
+     add('ยกเลิก',a.refresh)
+     c.scrollTop=c.scrollHeight
+   })
+   b.disabled=m.lv!==100||s.rebirth>=5;c.append(b)
+   return
+ }
+ if(p==='wardrobe'){
+   const s=g.star
+   c.innerHTML='<canvas width="360" height="300"></canvas>'
+   a.drawPortrait(c.querySelector('canvas'),{cls:m.cls,look:m.look,job:m.job,style:s,gearView:m.gear})
+   line('ผ่านหอคอยเพื่อปลดล็อก • สัตว์ขี่เพิ่มความเร็ว 35% นอก PvP')
+   for(const [key,opts] of Object.entries(styles)){
+     const row=document.createElement('section')
+     row.innerHTML='<b>'+opts[0]+'</b> '
+     opts.forEach((name,n)=>{
+       const f=n?unlock[key][n-1]:0
+       const b=btn((n?name:'ถอด')+(s.floor<f?' • ชั้น '+f:''),()=>send('style',{key,n}),s[key]===n?'gold':'sub')
+       b.disabled=s.floor<f;row.append(b)
+     })
+     c.append(row)
+   }
+   return
+ }
  if(p==='journal')return journal(a,enemies)
  if(p==='account'){
  if(a.account.username){line(a.account.username);add('ออกจากระบบ',()=>a.auth('logout',{}));return}
@@ -35,9 +87,10 @@ export function renderUI(a){
  }draw()
  }else if(p==='menu'){
  c.innerHTML='<div class="story">'+esc(m.name)+' • '+(jobs[m.job]?.name||classes[m.cls].name)+'　Lv. '+m.lv+'　พลัง '+m.power+'</div>'
- for(let id of ['journal','tree','forge','pets','souls','look',...(offline?[]:['party','guild','market','rank','arena']),...(s?.admin?['admin']:[])])link(id)
+ for(let id of ['summit','wardrobe','journal','tree','forge','pets','souls','look',...(offline?[]:['party','guild','market','rank','arena']),...(s?.admin?['admin']:[])])link(id)
  link('map','เดินทาง');link('help','วิธีเล่น');link('settings','ตั้งค่า')
  }else if(p==='map'){
+ link('summit','หอคอย • วิหาร • เรด • จุติ')
  let w=Math.floor(Date.now()/300000)
  line('เวิลด์บอส • '+zones[w%9].name+'　หายาก • '+zones[(w+3)%9].name+'　เปลี่ยนทุก 5 นาที')
  let cards=document.createElement('div');cards.className='zoneCards';c.append(cards)

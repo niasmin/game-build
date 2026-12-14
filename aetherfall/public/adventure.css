@@ -60,3 +60,13 @@ dialog.tree,dialog.forge,dialog.menu{width:min(590px,94vw)}
 .journal form{display:flex;margin-top:12px}
 .journal form input{background:#081728;border:1px solid var(--border);min-width:0;flex:1;padding:7px;border-radius:6px}
 .journal #content img{width:52px;height:52px;object-fit:contain;margin:3px}
+.summitHero{padding:16px 20px;border-radius:12px;background:radial-gradient(ellipse at 90% 0%,#644290,transparent 74%),#122537;border:1px solid #927bb1;color:#ffe5a6}
+.summitHero b{font-size:21px}
+.summitHero progress{width:100%;height:8px;accent-color:#edc67e;display:block;margin-top:8px}
+.starCard{display:grid;grid-template-columns:18% 1fr auto;align-items:center;gap:8px;background:linear-gradient(110deg,#25304b,#0e1f31);padding:9px;margin:8px 0;border:1px solid #40516b;border-radius:10px;font-size:13px;color:#c5d4e9}
+.starCard img{width:100%;max-height:85px;object-fit:contain}
+.starCard b,.wardrobe b{font-size:16px;color:#ffdea1}
+.wardrobe canvas{display:block;width:min(230px,72%);margin:auto}
+.wardrobe section{padding:7px 0;border-top:1px solid #304866}
+.wardrobe b{display:inline-block;min-width:65px}
+.summit button:disabled,.wardrobe button:disabled{opacity:.55}

@@ -1,3 +1,4 @@
+import {initStar,modes,configure,rebirth,waves,finish,towerKind} from './ascension.js'
 import {slots,rarityFor,rollBonus} from './equipment.js'
 import {calendar,collect,recordKill} from './rewards.js'
 import { classes, enemies, quests, zones, keepInside, LEVEL_CAP, nodes, zoneXP } from './data.js';
@@ -77,7 +78,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     for (const [slot,item] of Object.entries(p.gear)) {
       gearView[slot] = item ? {plus:item.plus || 0,rarity:item.rarity} : null;
     }
-    return { awake:p.awake,charge:p.charge,id, name, cls, lv, x:round(x), look:p.look, job:p.job, pet:p.pet, gearView, team:p.team,
+    return { style:p.prog.star, awake:p.awake,charge:p.charge,id, name, cls, lv, x:round(x), look:p.look, job:p.job, pet:p.pet, gearView, team:p.team,
       hostile:zone === 11 && p.team !== perspective.team, frozen:p.frozen, guildName:p.guildName || null, y:round(y), hp:Math.ceil(hp), maxHp,
       mp:Math.floor(mp), maxMp, zone, dir, dead:round(dead), shield:round(shield) };
   }
@@ -101,7 +102,8 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     const room = instances.get(p.instance);
     return { ...persistent(p), ...actor(p,p), atk, def, next:nextXP(p.lv), cd:cd.map(round),
       social:social?.snapshot(p,ctx) || null,
-      dungeon:p.zone === 10 ? {id:room.id, size:room.size, lv:room.lv, cleared:room.cleared, left:room.left} : null,
+      worlds:mobs.flatMap((list,z)=>list.some(m=>m.kind===29&&m.hp>0)?[z]:[]),
+      dungeon:p.zone === 10 ? {mode:room.mode,floor:room.floor,wave:room.wave,total:room.waves?.length,id:room.id, size:room.size, lv:room.lv, cleared:room.cleared, left:room.left} : null,
       arena:p.zone === 11 ? {id:room.id, war:room.war, team:p.team, left:room.left, winner:room.winner} : null,
       potionCd:round(potionCd), stars:[...p.stars], starTime:p.starTime };
   }
@@ -120,6 +122,10 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     p.critBonus = 0;
     p.moveBonus = 0;
     progressAttributes(p,ctx);
+    const rankBonus=p.prog.star.rebirth
+    p.atk+=40*rankBonus
+    p.def+=15*rankBonus
+    p.maxHp+=300*rankBonus
     p.power = Math.round(p.atk * 6 + p.def * 4 + p.maxHp * .4 + p.maxMp * .2);
     p.hp = Math.min(p.hp ?? p.maxHp,p.maxHp);
     p.mp = Math.min(p.mp ?? p.maxMp,p.maxMp);
@@ -167,7 +173,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
       travelCd:0, chatTime:-Infinity, events:[], dirty:true
     };
     if (!Number.isInteger(p.zone) || p.zone < 0 || p.zone > 9 || zones[p.zone].lv > p.lv) p.zone = 0;
-    progressJoin(p,ctx);
+    progressJoin(p,ctx);initStar(p)
     calendar(p,now(),true)
     social?.join(p,ctx);
     attributes(p);
@@ -219,7 +225,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
   function loot(p, m) {
     const slot = pick(Object.keys(slots));
     const roll = Math.random();
-    const rarity = rarityFor(m,roll);
+    const rarity = Math.max(m.minimum||0,rarityFor(m,roll));
     const att = Math.ceil((m.lv + 4) * [1,1.25,1.6,2,2.15,2.3,2.5][rarity]);
     const price = 7 + att * 2;
     const item = {
@@ -256,6 +262,11 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
   }
   function reward(p, m) {
     recordKill(p,m)
+    if(m.kind===29&&!m.instance){
+      p.prog.star.world++
+      p.prog.crystal+=4
+      notify(p,'ปราบเวิลด์บอส • ผลึกดาว +4')
+    }
     const gold = m.gold + randint(0,4);
     const xp = p.lv >= LEVEL_CAP ? 0 : Math.ceil(m.xp * (social?.xpRate || 1) / (p.lv - m.lv > 14 ? 3 : 1));
     if (m.boss) p.bosses++;
@@ -264,9 +275,9 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     notify(p, (xp ? '+' + xp + ' EXP   ' : '') + '+' + gold + ' ทอง');
     gainXP(p, xp);
     progressDrop(p,m,ctx);
-    if (m.kind >= 27 || m.boss || (!p.bag.length && Object.values(p.gear).every(i => !i)) || Math.random() < .30) loot(p, m);
+    if (m.instance || m.kind >= 27 || m.boss || (!p.bag.length && Object.values(p.gear).every(i => !i)) || Math.random() < .30) loot(p, m);
     const quest = quests[p.quest];
-    if (quest && quest.kind === m.kind && p.progress < quest.count) {
+    if (!m.instance && quest && quest.kind === m.kind && p.progress < quest.count) {
       p.progress++;
       if (p.progress === quest.count) notify(p, 'สำเร็จภารกิจ กดรับรางวัลได้เลย');
     }
@@ -310,10 +321,27 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     if (m.hp === 0) {
       m.cast = null;
       m.respawn = m.boss ? 23 : randint(8,12);
-      if(m.kind>=27)m.respawn=99999;if(m.kind===27)instances.get(m.instance).cleared=true
+      if(m.kind>=27||m.instance)m.respawn=99999
+      const room=instances.get(m.instance)
+      if(room&&!room.mobs.some(live)){
+        if(room.mode&&room.wave<room.waves.length)nextWave(room)
+        else {
+          room.cleared=true
+          if(room.mode){
+            room.left=6
+            for(const member of players.values())if(member.instance===room.id){
+              finish(member,room,notify)
+              if(m.minimum){
+                // Include teammates who fell during the final attack.
+                m.attackers.set(member.id,performance.now())
+              }
+            }
+          }
+        }
+      }
       for (const [id, time] of m.attackers) {
         const ally = players.get(id);
-        if (ally && together(ally,m) && !ally.dead && ally.zone === m.zone && lately(time, 18) && dist(m, ally) <= 900) reward(ally, m);
+        if (ally && together(ally,m) && (m.minimum || (!ally.dead && lately(time,18) && dist(m,ally)<=900))) reward(ally, m);
       }
       m.attackers.clear();
     }
@@ -542,7 +570,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     }
     p.mp = Math.min(p.maxMp, p.mp + tickSeconds * 5);
     if (!lately(p.combat, 5)) p.hp = Math.min(p.maxHp, p.hp + Math.ceil(.04 * p.maxHp) * tickSeconds);
-    const speed = [225,255,232][p.cls] * tickSeconds;
+    const speed = [225,255,232][p.cls] * tickSeconds * (p.prog.star.mount&&p.zone!==11?1.35:1);
     if (p.vector) {
       if (!lately(p.vector.time, 2)) p.vector = null;
       else {
@@ -628,8 +656,8 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     const reach = m.boss ? 132 : 85;
     const distance = dist(m,target);
     if (m.boss && !m.special && distance < 520) {
-      const total = 1.85 - m.zone * .15;
-      m.cast = { x:round(target.x), y:round(target.y), r:160 + 25 * m.zone, left:total, total };
+      const total = m.instance ? (m.hp<m.maxHp*.4?1.15:1.5) : 1.85 - m.zone * .15;
+      m.cast = { x:round(target.x), y:round(target.y), r:m.instance ? (m.kind===29?205:160) : 160 + 25 * m.zone, left:total, total };
       m.special = m.hp < m.maxHp * .4 ? 4 : 6;
     } else if (distance > reach) {
       towards(m, target, tickSeconds * m.speed);
@@ -651,6 +679,33 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     }
   }
   const taken=new Map(),available=(z,n)=>z<9&&!(taken.get(z+n.id)>now())
+  function nextWave(r){
+    const kinds=r.waves[r.wave++]
+    r.mobs=kinds.map((kind,i)=>{
+      const m=makeMob(kind,10,1360,kinds.length===1?700:580+i*240,randomUUID(),r.lv,r.size,r.id)
+      if(r.mode==='tower'){
+        // Rotate enemy families while keeping floor-based stats and XP.
+        m.kind=towerKind(r.floor)
+      }
+      const scale=(r.mode==='tower'?1+r.floor/200:r.mode==='raid'?1.6:1.35)
+      m.hp=m.maxHp=Math.round(m.hp*scale*(kind===27?1:1+.55*(r.size-1)))
+      if(r.wave===r.waves.length&&(r.mode!=='tower'||r.floor%10===0))m.minimum=4
+      return m
+    })
+  }
+  function challenge(p,mode){
+    const spec=modes[mode],solo=mode==='tower'
+    const team=solo||!p.party?[p]:[...players.values()].filter(q=>q.party===p.party)
+    if((!solo&&p.party&&!p.partyLeader)||team.some(q=>q.instance||q.dead||q.queue||q.lv<spec.min))
+      return notify(p,'ตรวจสอบเลเวลและสถานะทีม • ให้หัวหน้าทีมเป็นผู้เข้า')
+    const floor=solo?p.prog.star.floor+1:0
+    if(floor>100)return notify(p,'พิชิตครบ 100 ชั้นแล้ว')
+    if(team.some(q=>q.bag.length>24-(solo?1:mode==='raid'?4:3)))return notify(p,'ช่องกระเป๋าทีมไม่พอ • เว้น 1 ช่องสำหรับหอคอย 3 สำหรับวิหาร 4 สำหรับเรด')
+    const r=enter(team,10)
+    Object.assign(r,{mode,floor,wave:0,waves:waves(mode,floor),left:spec.time})
+    if(solo)r.lv=floor
+    nextWave(r)
+  }
   function enter(group,z,war=false){
     const id=randomUUID(),lv=Math.max(...group.map(p=>p.lv))
     const room={id,lv,war,size:group.length,left:300,mobs:z===10?[makeMob(27,z,1360,700,id+'boss',lv,group.length,id)]:[]}
@@ -664,9 +719,19 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
   }
   function spawnWorld(z,k=29){
     if(mobs[z].some(m=>m.kind===k&&m.hp>0))return false
+    mobs[z]=mobs[z].filter(m=>m.kind!==k||m.hp>0)
     mobs[z].push(makeMob(k,z,460,460,randomUUID(),zones[z].lv+6));return true
   }
   function extra(p,msg){
+    if(msg.type==='challenge'&&typeof msg.mode==='string'&&Object.hasOwn(modes,msg.mode)){challenge(p,msg.mode);return true}
+    if(msg.type==='style'){configure(p,msg.key,msg.n);return true}
+    if(msg.type==='rebirth'){
+      if(rebirth(p,msg)){
+        for(const list of mobs)for(const m of list)m.attackers.delete(p.id)
+        attributes(p);spawn(p);save(p);notify(p,'จุติสำเร็จ • รอบที่ '+p.prog.star.rebirth)
+      }else notify(p,'ต้องมีเลเวล 100 และอยู่นอกสนามหรือคิว')
+      return true
+    }
     if(msg.type==="reward"){calendar(p,now());collect(p,msg,notify);return true}
     if(msg.type==='awaken'){
       if(p.charge===100&&p.zone!==11){

@@ -1128,7 +1128,53 @@ function levelUp(ctx,e,p) {
   ctx.restore();
 }
 function costume(d){return ''+d.cls+d.look.sex+Number(d.job>=0)}
-function avatar(c,d,img,w,h,u,t){
+const steeds=[]
+function regalia(c,s,h,t){
+ if(s.aura){
+   const hue=s.aura===1?'#ffba55':'#b892ff'
+   light(c,0,-h*.4,h*.87,hue,h*.8)
+   c.save()
+   c.scale(1,.32)
+   c.strokeStyle=hue;c.lineWidth=h*.018
+   c.beginPath();c.arc(0,0,h*.61,0,TAU);c.stroke()
+   c.restore()
+   for(let i=0;i<10;i++){
+     const a=i*TAU/10+t
+     sparkle(c,cos(a)*h*.6,h*(sin(a)*.19-((i*.31+t*.38)%1)*.78),h*.045,hue)
+   }
+ }
+ for(const side of [-1,1]){
+   if(s.wings){
+     c.save();c.scale(side,1);c.translate(0,-h*.39)
+     c.rotate(.09*sin(t*3))
+     const colors=s.wings===1?['#d47541','#ffbd54','#fff1c5']:['#5744c3','#80caff','#edffff']
+     for(let i=0;i<7;i++){
+       const x=h*(.92-.068*i),y=h*(-.64+.16*i)
+       c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(.53*h,y*.3-.1*h,x,y)
+       c.quadraticCurveTo(x*.76,y+.31*h,0,h*.1)
+       c.fillStyle=colors[i%2];c.fill();c.strokeStyle=colors[2];c.lineWidth=h*.009;c.stroke()
+       sparkle(c,x,y,h*.03,colors[2])
+     }
+     c.restore()
+   }
+   if(s.robe){
+     c.save();c.scale(side,1)
+     const x=h*(.41+.04*sin(t*3))
+     polygon(c,[0,-h*.67,.19*h,-h*.64,x,-h*.04,.13*h,-.12*h,0,-h*.4],s.robe===1?'#ae234c':'#128b84')
+     polygon(c,[.18*h,-h*.62,x,-h*.04,x-.05*h,-h*.06],'#ffda84')
+     c.restore()
+   }
+ }
+}
+function avatar(c,d,img,w,h,u,t=0){
+ c.save()
+ const s=d.style||{}
+ regalia(c,s,h,t)
+ const horse=s.mount&&(steeds[s.mount]??=asset(s.mount===1?'e1':'e13'))
+ if(horse?.naturalWidth){
+   c.translate(0,-h*.24)
+   c.scale(.85,.85)
+ }
  const l=d.look
  c.save()
  let plus=Math.max(0,...Object.values(d.gearView||{}).map(i=>i?.plus||0))
@@ -1143,10 +1189,18 @@ function avatar(c,d,img,w,h,u,t){
  if(l.hair){for(let x of l.hair===1?[-.32]:[-.32,.28])disc(c,h*x,-h*.8,h*.105,['#ddd','#222','#fff','#a32','#edb847','#9674bc'][l.color])}
  if(l.face)sparkle(c,h*.05,-h*.59,h*.052,l.face===1?'#ef4033':'#44bdff')
  Object.values(d.gearView||{}).forEach((v,i)=>{if(v)sparkle(c,(-.25+.10*i)*h,-h*.32,h*.055,['#fff','#64fdb4','#509aff','#df85ff','#ffb450','#ff526e','#78fff3'][v.rarity])})
+ c.restore()
+ if(horse?.naturalWidth){
+   const width=h*.69*horse.naturalWidth/horse.naturalHeight
+   c.drawImage(horse,-width*.43,-h*.53,width,h*.69)
+   sparkle(c,h*.05,-h*.31,h*.07,'#ffe58a')
+ }
 }
 export async function drawPortrait(canvas,d){
  let img=asset('i'+costume(d));await img.decode()
- let c=canvas.getContext('2d');c.resetTransform();c.clearRect(0,0,canvas.width,canvas.height);c.translate(canvas.width/2,canvas.height*.92)
+ if(d.style?.mount)await (steeds[d.style.mount]??=asset(d.style.mount===1?'e1':'e13')).decode()
+ let c=canvas.getContext('2d');c.resetTransform();c.clearRect(0,0,canvas.width,canvas.height);c.translate(canvas.width/2,canvas.height*(d.style?.mount?.84:.92))
  let h=Math.min(canvas.height*.82,canvas.width*.95*img.height/img.width)
+ if(d.style)h=Math.min(h,canvas.width*.46)
  avatar(c,d,img,h*img.width/img.height,h)
 }
