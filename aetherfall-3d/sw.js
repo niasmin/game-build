@@ -1,4 +1,4 @@
-const key='aetherfall-3d-alpha1'
+const key='aetherfall-3d-ultra1'
 const root=new URL('./',self.location.href).href
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const res=await fetch(root,{cache:'reload'})
