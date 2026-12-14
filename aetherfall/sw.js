@@ -1,4 +1,4 @@
-const key='aetherfall-v10.0.1'
+const key='aetherfall-v10-realism-2'
 const root=new URL('./',self.location.href).href
 self.addEventListener('install',e=>e.waitUntil((async()=>{
  const res=await fetch(root,{cache:'reload'})
