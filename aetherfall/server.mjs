@@ -15,6 +15,8 @@ const PUBLIC = resolve(ROOT, 'public');
 const SAVE = resolve(process.env.SAVE_DIR || resolve(ROOT, 'saves'));
 mkdirSync(SAVE, { recursive: true, mode: 0o700 });
 const store = storage(SAVE);
+const social = createSocial(store);
+const remote=process.env.SUPABASE_DB_URL ? await (await import('./cloud.mjs')).cloud(store,process.env.SUPABASE_DB_URL) : null
 let adminName = null;
 if (process.env.ADMIN_USERNAME && process.env.ADMIN_PASSWORD) {
   // Seed before accepting connections. A pre-existing user cannot acquire the
@@ -140,7 +142,6 @@ const send = (socket, data) => {
 };
 
 
-const social = createSocial(store);
 const world = createSimulation({ send, ...store, randomUUID, social });
 const { join, order, disconnect, update, saveAll, tickSeconds } = world;
 function onConnection(socket,req) {
@@ -242,7 +243,7 @@ setInterval(() => {
   for (const [ip,entry] of limits) if (entry.until < Date.now()) limits.delete(ip);
 }, 1000);
 setInterval(update, tickSeconds * 1000);
-setInterval(saveAll, 2000);
+const autosave=setInterval(()=>{saveAll();remote?.flush().catch(()=>{console.error("Cloud save failed");process.exit(1)})},2000);
 setInterval(() => {
   for (const socket of ws.clients) {
     if (!socket.alive) socket.terminate();
@@ -252,8 +253,10 @@ setInterval(() => {
     }
   }
 }, 15000);
-function shutdown() {
+async function shutdown() {
+  clearInterval(autosave);
   saveAll();
+  if(remote){await remote.flush();await remote.close()}
   store.db.close();
   process.exit(0);
 }
