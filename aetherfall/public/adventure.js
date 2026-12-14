@@ -1,6 +1,7 @@
+import {journal} from './rewards.js'
 import {zones,classes,enemies} from './data.js'
 import {jobs,souls,recipes,materials,gems} from './progression.js'
-export const titles={account:['user-round','บัญชีผู้เล่น'],look:['brush','ปรับแต่งตัวละคร'],menu:['layout-grid','เมนูนักผจญภัย'],npc:['store','นครหลวงอรุณา'],tree:['network','ผังสกิล'],forge:['hammer','โรงตีเหล็ก'],pets:['paw-print','สัตว์เลี้ยง'],souls:['orbit','วิญญาณดารา'],party:['users','ปาร์ตี้'],guild:['castle','กิลด์'],market:['store','ตลาดกลาง'],rank:['trophy','อันดับ'],arena:['swords','สนามประลอง'],admin:['crown','ผู้ดูแล']}
+export const titles={journal:['star','รางวัลและสมุดอสูร'],account:['user-round','บัญชีผู้เล่น'],look:['brush','ปรับแต่งตัวละคร'],menu:['layout-grid','เมนูนักผจญภัย'],npc:['store','นครหลวงอรุณา'],tree:['network','ผังสกิล'],forge:['hammer','โรงตีเหล็ก'],pets:['paw-print','สัตว์เลี้ยง'],souls:['orbit','วิญญาณดารา'],party:['users','ปาร์ตี้'],guild:['castle','กิลด์'],market:['store','ตลาดกลาง'],rank:['trophy','อันดับ'],arena:['swords','สนามประลอง'],admin:['crown','ผู้ดูแล']}
 export const mapKey=i=>i===10?'dungeon':i===11?'arena':'map'+i
 export const activity=({me:m})=>m.dungeon?(m.dungeon.cleared?'พิชิตแล้ว • ออก':'ดันเจี้ยน '+Math.ceil(m.dungeon.left)+' วิ'):m.arena?'ทีม '+m.team+' • '+Math.ceil(m.arena.left)+' วิ':m.social?.xpRate===2?'EXP ×2':''
 export function uiKey({me:m,panel:p}){if(!m)return "";return JSON.stringify([m.lv,m.gold,m.prog,m.gear,m.job,m.pet,m.zone,m.social])}
@@ -14,6 +15,7 @@ export function renderUI(a){
  const dev=(action,k=0,slot)=>()=>send('develop',{a:action,k,slot})
  const soc=(action,data={})=>()=>send('social',{action,...data})
  c.innerHTML=''
+ if(p==='journal')return journal(a,enemies)
  if(p==='account'){
  if(a.account.username){line(a.account.username);add('ออกจากระบบ',()=>a.auth('logout',{}));return}
  c.innerHTML='<form id="authForm"><input autocomplete="username" placeholder="ชื่อบัญชี 3–24 ตัว" required minlength="3" maxlength="24"><input type="password" placeholder="รหัสผ่านอย่างน้อย 8 ตัว" minlength="8" required autocomplete="current-password"><button type="submit" class="gold">เข้าสู่ระบบ</button><button type="submit" class="sub" value="r">สมัครสมาชิก</button></form>'
@@ -32,7 +34,7 @@ export function renderUI(a){
  }draw()
  }else if(p==='menu'){
  c.innerHTML='<div class="story">'+esc(m.name)+' • '+(jobs[m.job]?.name||classes[m.cls].name)+'　Lv. '+m.lv+'　พลัง '+m.power+'</div>'
- for(let id of ['tree','forge','pets','souls','look',...(offline?[]:['party','guild','market','rank','arena']),...(s?.admin?['admin']:[])])link(id)
+ for(let id of ['journal','tree','forge','pets','souls','look',...(offline?[]:['party','guild','market','rank','arena']),...(s?.admin?['admin']:[])])link(id)
  link('map','เดินทาง');link('help','วิธีเล่น');link('settings','ตั้งค่า')
  }else if(p==='map'){
  let w=Math.floor(Date.now()/300000)

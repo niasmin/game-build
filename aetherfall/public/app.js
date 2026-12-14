@@ -1,3 +1,4 @@
+import {controls} from './controls.js'
 import {audio} from './audio.js'
 import {classes, zones, enemies, quests} from './data.js'
 import {icons} from './icons.js'
@@ -198,7 +199,9 @@ function openPanel(name,returning=false){
   }else if(name==='help'){
     content.innerHTML=`<div class="story">ดวงดาวแตกสลายเหนืออรุณา รวบรวมวิญญาณดาราจากเหล่าผู้พิทักษ์และตามหาต้นกำเนิดคำสาปในอเวจีแห่งดวงดาว</div>
     <div class="guide">${[
-      ['เคลื่อนที่','คลิกหรือแตะพื้น • WASD / ปุ่มลูกศร'],
+      ['เคลื่อนที่','แตะพื้น • จอยซ้าย • WASD / ลูกศร'],
+      ['กล้อง','เลื่อนล้อเมาส์หรือกดปุ่ม + และ −'],
+      ['ปลุกพลัง','โจมตีสะสมดาวจนเต็มแล้วกด X หรือแตะแถบดาว เพิ่มพลังโจมตีและลดคูลดาวน์ 30 วินาที'],
       ['โจมตี','แตะศัตรูเพื่อโจมตีต่อเนื่อง หรือกด Space ค้าง'],
       ['ใช้สกิล','แตะไอคอนหรือกด 1 – 4 • ดูรายละเอียดที่ K'],
       ['ฟื้นพลัง','กด Q ใช้ยา • ซื้อเพิ่มในกระเป๋า B'],
@@ -223,6 +226,13 @@ function openPanel(name,returning=false){
 const canvas=$('#world'),hud=$('#hud')
 let raf,joinTimeout,auto=false,held=false,attackTime=0,vectorTime=0,unread=false,chatHistory=[],lastPanelKey
 const keys=new Set()
+let joy=null
+function zoom(step){
+ settings.zoom=Math.min(1.6,Math.max(.8,(settings.zoom||1)+step))
+ if(world)world.zoomFactor=settings.zoom
+ save()
+}
+canvas.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0?.1:-.1)}
 function send(type,data={}){session?.send({type,...data})}
 $('#create').onsubmit=e=>{
   e.preventDefault()
@@ -318,7 +328,7 @@ function frame(t){
   if(!state)return
   if(!panel&&!state.me.dead){
     if((held||auto)&&t-attackTime>140)attack(0)
-    if(keys.size&&t-vectorTime>420)move()
+    if((joy||keys.size)&&t-vectorTime>420)move()
   }
   world.draw(t,target)
   raf=requestAnimationFrame(frame)
@@ -339,11 +349,11 @@ function directional(negative,positive){return Number(positive.some(k=>keys.has(
 function move(){
   vectorTime=performance.now()
   auto=false
-  send('move',{dx:directional(['KeyA','ArrowLeft'],['KeyD','ArrowRight']),dy:directional(['KeyW','ArrowUp'],['KeyS','ArrowDown'])})
+  send('move',joy||{dx:directional(['KeyA','ArrowLeft'],['KeyD','ArrowRight']),dy:directional(['KeyW','ArrowUp'],['KeyS','ArrowDown'])})
 }
 function stopInput(){
   auto=held=false
-  if(keys.size){keys.clear();move()}
+  if(joy||keys.size){joy=null;keys.clear();move()}
 }
 window.addEventListener('blur',stopInput)
 const dirKeys=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyA','KeyW','KeyS','KeyD']
@@ -364,6 +374,7 @@ window.addEventListener('keydown',e=>{
   else if(k==='Space'){held=true;attack(0)}
   else if(/^Digit[1-4]$/.test(k))attack(+k.slice(-1))
   else if(k==='KeyQ')attack(6)
+  else if(k==='KeyX')send('awaken')
   else if(k==='KeyE')attack(5)
   else if(k==='Escape'){if(target){target=null;stopInput();move()}else openPanel('settings')}
   else if(shortcuts[k]&&!(isOffline&&k==='Enter'))openPanel(shortcuts[k])
@@ -406,6 +417,8 @@ function buildHUD(){
     <div id="actions">${[6,1,2,3,4,...(state.me.job>=0?[5]:[]),0].map(k=>`<button class="orb act${k}" data-tip="${k}" aria-label="${skillAt(k)?.name||'ยาฟื้นพลัง'}">${k===0?ico(classIcon[cls]):k===6?ico('flask-round'):art(skillArt(k))}<div class="cd"></div><small></small><kbd>${['Space',1,2,3,4,'E','Q'][k]}</kbd></button>`).join('')}</div>
     <div id="death" hidden><h2>พ่ายแพ้</h2><p></p><button class="gold">ฟื้นคืนชีพ</button></div>`
   $('#actions').insertAdjacentHTML('afterbegin',`<button id="stars" data-modal="skills" hidden>${ico('sparkles')} ประสานดารา <span></span></button>`)
+  world.zoomFactor=settings.zoom||1
+  controls({hud,move:(dx,dy)=>{if(!joy||joy.dx!==dx||joy.dy!==dy){joy={dx,dy};move()}},release:()=>{joy=null;move()},zoom,awaken:()=>send('awaken')})
   $('#playerName').textContent=state.me.name
   $('#actions').classList.toggle('advanced',state.me.job>=0)
   $('#death button').hidden=state.me.zone===11
@@ -419,7 +432,7 @@ function buildHUD(){
     b.onclick=e=>{if(!e.detail)attack(slot)}
   })
 }
-window.addEventListener('pointerup',()=>held=false)
+window.addEventListener('pointerup',e=>{if(!e.target.closest('#stick'))held=false})
 window.addEventListener('pointercancel',()=>held=false)
 function bar(el,n,max,prefix=''){
   el.firstChild.style.width=(max?100*n/max:100)+'%'
@@ -427,6 +440,10 @@ function bar(el,n,max,prefix=''){
 }
 function refreshHUD(){
   const me=state.me,q=quests[me.quest],ready=q&&me.progress>=q.count
+  const awaken=$('#awaken')
+  awaken.style.setProperty('--fill',me.charge+'%')
+  awaken.classList.toggle('ready',me.charge===100)
+  setText(awaken,me.awake>0?'ร่างเทพ '+Math.ceil(me.awake)+' วิ':me.charge===100?'ปลุกพลัง ✦ X':'✦ '+me.charge+'%')
   setText($('#lv'),'Lv. '+me.lv)
   bar($('.vitals .hp'),me.hp,me.maxHp)
   bar($('.mp'),me.mp,me.maxMp)

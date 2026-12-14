@@ -1,3 +1,4 @@
+import {calendar,collect,recordKill} from './rewards.js'
 import { classes, enemies, quests, zones, keepInside, LEVEL_CAP, nodes, zoneXP } from './data.js';
 import {
   progressJoin, progressAttributes, progressSkill, progressDamage, progressSpecial, progressHit,
@@ -40,7 +41,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
   const BAG_CAP = 24;
   const tickSeconds = 1 / 20;
   const round = x => Math.round(x * 100) / 100;
-  const nextXP = lv => lv >= LEVEL_CAP ? 0 : 90 + (lv - 1) * 20;
+  const nextXP = lv => lv >= LEVEL_CAP ? 0 : 90 + (lv - 1) * 20 + Math.max(0,lv-9)*75;
   const lately = (time, sec) => performance.now() - time < sec * 1000;
   function broadcast(zone, event) {
     for (const p of players.values()) {
@@ -75,7 +76,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     for (const [slot,item] of Object.entries(p.gear)) {
       gearView[slot] = item ? {plus:item.plus || 0,rarity:item.rarity} : null;
     }
-    return { id, name, cls, lv, x:round(x), look:p.look, job:p.job, pet:p.pet, gearView, team:p.team,
+    return { awake:p.awake,charge:p.charge,id, name, cls, lv, x:round(x), look:p.look, job:p.job, pet:p.pet, gearView, team:p.team,
       hostile:zone === 11 && p.team !== perspective.team, frozen:p.frozen, guildName:p.guildName || null, y:round(y), hp:Math.ceil(hp), maxHp,
       mp:Math.floor(mp), maxMp, zone, dir, dead:round(dead), shield:round(shield) };
   }
@@ -160,12 +161,13 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     const p = {
       name, cls, lv:1, zone:0, xp:0, gold:50, potions:5, bag:[],
       gear:{ weapon:null, armor:null, ring:null }, quest:0, progress:0, bosses:0, job:-1, pet:-1, ...saved,
-      instance:null, team:null, look:appearance(saved?.look || msg.look, cls),
+      awake:0,charge:0,combo:0,instance:null, team:null, look:appearance(saved?.look || msg.look, cls),
       file, socket, id:randomUUID().slice(0, 13), dir:1, cd:[0,0,0,0,0,0], potionCd:0,
       travelCd:0, chatTime:-Infinity, events:[], dirty:true
     };
     if (!Number.isInteger(p.zone) || p.zone < 0 || p.zone > 9 || zones[p.zone].lv > p.lv) p.zone = 0;
     progressJoin(p,ctx);
+    calendar(p,now(),true)
     social?.join(p,ctx);
     attributes(p);
     spawn(p);
@@ -252,6 +254,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     }
   }
   function reward(p, m) {
+    recordKill(p,m)
     const gold = m.gold + randint(0,4);
     const xp = p.lv >= LEVEL_CAP ? 0 : Math.ceil(m.xp * (social?.xpRate || 1) / (p.lv - m.lv > 14 ? 3 : 1));
     if (m.boss) p.bosses++;
@@ -291,7 +294,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     p.hp += amount;
     hitEvent(p, -Math.ceil(amount));
   }
-  function strike(p,m,power,freeze=0,secondary=false){ if(!secondary)power*=progressDamage(p,p.lastSlot)
+  function strike(p,m,power,freeze=0,secondary=false){ if(!secondary)power*=progressDamage(p,p.lastSlot)*(p.awake>0?1.65:1)*(p.lastSlot===0&&p.combo===3?1.4:1)
     if(!m.hp)return 0;if(m.cls!=null){let v=Math.max(1,Math.round((p.atk*power-m.def*.5)*(m.shield?.5:1)));m.hp=Math.max(0,m.hp-v);hitEvent(m,v);if(!m.hp)m.dead=6;return v}
     const crit = Math.random() < (p.cls === 1 ? .17 : .11);
     const amount = Math.round(p.atk * power * randint(95,105) / 100 * (crit ? 1.6 : 1));
@@ -376,7 +379,9 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     p.goal = null;
     p.queued = null;
     p.mp -= skill.mp;
-    p.cd[slot] = skill.cd;
+    if(!p.awake&&p.zone!==11)p.charge=Math.min(100,p.charge+(slot?6:3))
+    if(!slot){p.combo=lately(p.lastSwing,1.4)?p.combo%3+1:1;p.lastSwing=performance.now()}
+    p.cd[slot] = skill.cd*(p.awake?.65:1);
     p.lastSlot=slot
     p.combat = performance.now();
     if (target) face(p, target.x);
@@ -518,6 +523,8 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
 
   const timer = n => round(Math.max(0, n - tickSeconds));
   function updatePlayer(p) {
+    calendar(p,now())
+    p.awake=timer(p.awake)
     if(p.zone===11&&p.dead)return; if(p.gather&&dist(p,p.gather)<60){let n=p.gather;stopMoving(p);if(available(p.zone,n)){taken.set(p.zone+n.id,now()+15000);progressGather(p,n.type,ctx)}}; if(!p.dead)progressTick(p,ctx)
     if (p.starTime) {
       p.starTime = timer(p.starTime);
@@ -647,7 +654,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     const id=randomUUID(),lv=Math.max(...group.map(p=>p.lv))
     const room={id,lv,war,size:group.length,left:300,mobs:z===10?[makeMob(27,z,1360,700,id+'boss',lv,group.length,id)]:[]}
     instances.set(id,room)
-    for(const p of group){p.returnZone=p.zone;p.instance=id;p.zone=z;spawn(p);if(z===11)p.x=p.team===1?835:1265}
+    for(const p of group){p.returnZone=p.zone;p.instance=id;p.zone=z;if(z===11)p.awake=0;spawn(p);if(z===11)p.x=p.team===1?835:1265}
     return room
   }
   function startMatch(a,b,war){
@@ -659,7 +666,14 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     mobs[z].push(makeMob(k,z,460,460,randomUUID(),zones[z].lv+6));return true
   }
   function extra(p,msg){
-    if(msg.type==='look'){p.look=appearance(msg.look,p.cls);p.dirty=true}
+    if(msg.type==="reward"){calendar(p,now());collect(p,msg,notify);return true}
+    if(msg.type==='awaken'){
+      if(p.charge===100&&p.zone!==11){
+        p.awake=30;p.charge=0
+        notify(p,['เทพสงครามสุริยัน','ราชันวิหคสวรรค์','จักรพรรดิแห่งจักรวาล'][p.cls])
+        emit(p,{type:'stars',id:p.id,cls:p.cls,x:p.x,y:p.y})
+      }else notify(p,'สะสมพลังให้ครบ 100% นอกสนามประลอง')
+    }else if(msg.type==='look'){p.look=appearance(msg.look,p.cls);p.dirty=true}
     else if(msg.type==='dungeon'){
       const team=p.party?[...players.values()].filter(q=>q.party===p.party):[p]
       if((p.party&&!p.partyLeader)||team.some(q=>q.dead||q.instance))notify(p,'หัวหน้าต้องพาทีมเข้าจากโลกหลักขณะทุกคนพร้อม')

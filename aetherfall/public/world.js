@@ -302,7 +302,7 @@ export class World {
 
     // Follow smoothly, leaving room below the hero for the action bar.
     const zoom = max(width / 1850, height / 1280,
-      min(width / 1120, height / 650), min(.81, width / 455, height / 465));
+      (this.zoomFactor||1)*max(min(width / 1120, height / 650), min(.81, width / 455, height / 465)));
     const vw = width / zoom, vh = height / zoom;
     const lag = this.last && cam.zoom === zoom ? 1 - exp(-10*dt) : 1;
     cam.zoom = zoom;
@@ -682,6 +682,15 @@ function body(ctx,u,t,hero) {
       const x = cos(angle)*r, y = -h*.82 + sin(angle)*r*.29;
       light(ctx,x,y,24,'#17ceff');
       sparkle(ctx,x,y,11,'#ddfeff');
+    }
+  }
+  if(d.awake>0){
+    const color=['#ff951f','#5affdb','#cd97ff'][d.cls]
+    light(ctx,0,-h*.5,h*1.35,color,h*1.25)
+    for(const side of [-1,1])for(let i=0;i<6;i++){
+      const x=side*h*(.96-i*.086),y=h*(-1.05+i*.13+sin(t*6)*.09)
+      polygon(ctx,[0,-h*.33,x,y,x*.71,y+h*.29,0,-h*.19],color+'bc')
+      sparkle(ctx,x,y,6,'#fff6c8')
     }
   }
   const overlap = u.y > hero.y && u.y-hero.y < h*.73 && abs(u.x-hero.x)<w*.4;
