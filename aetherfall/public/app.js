@@ -17,6 +17,18 @@ const asset = key => window.assets?.[key] || 'art/'+key+'.webp'
 const art = (key,extra='')=> `<img alt="" src="${asset(key)}" ${extra}>`
 const setText = (el,txt) => { if(el.textContent!==String(txt)) el.textContent=txt }
 const isOffline=!!window.assets
+if('serviceWorker' in navigator&&location.protocol!=='file:'&&isSecureContext)navigator.serviceWorker.register('./sw.js').catch(()=>{})
+let cycle=Math.floor(Date.now()/300000)
+setInterval(()=>{
+ const n=Math.floor(Date.now()/300000)
+ if(n===cycle)return
+ cycle=n
+ if(localStorage.aetherBoss==='yes'&&window.Notification?.permission==='granted'){
+   const body='เวิลด์บอส • '+zones[n%9].name
+   if(navigator.serviceWorker?.controller)navigator.serviceWorker.ready.then(r=>r.showNotification('Aetherfall',{body}))
+   else notify(body)
+ }
+},5000)
 const modal=$('#modal'), content=$('#content'), tip=$('#tip'), field=$('#nickname')
 const tokenKey='aetherfall'+(isOffline?'-local':'')
 let cache={}
@@ -35,7 +47,7 @@ document.addEventListener('pointerdown',()=>audio.start(),{once:true})
 document.addEventListener('keydown',()=>audio.start(),{once:true})
 $('#volume').onclick=()=>{settings.muted=!settings.muted;volume();audio.play('click')}
 $$('[data-icon]').forEach(b=>b.innerHTML=ico(b.dataset.icon))
-if(isOffline) $('#serverLabel').textContent='ออฟไลน์'
+if(isOffline) $('#serverLabel').textContent='10.0 • เดี่ยว'
 let cls=0,session=null,state=null,world=null,uid=null,target=null,connecting=false,panel=''
 let account={},lookDraft={},activeNPC,backstack=[],noticeTimer,checking=false
 const chars=()=>account.username?account.chars:settings.chars
@@ -200,7 +212,7 @@ function openPanel(name,returning=false){
   }else if(name==='help'){
     content.innerHTML=`<div class="story">ดวงดาวแตกสลายเหนืออรุณา รวบรวมวิญญาณดาราจากเหล่าผู้พิทักษ์และตามหาต้นกำเนิดคำสาปในอเวจีแห่งดวงดาว</div>
     <div class="guide">${[
-      ['เคลื่อนที่','แตะพื้น • จอยซ้าย • WASD / ลูกศร'],
+      ['หลบและท่าไม้ตาย','Shift หลบ • R ท่าไม้ตายอาชีพขั้น 3'],['เคลื่อนที่','แตะพื้น • จอยซ้าย • WASD / ลูกศร'],
       ['กล้อง','เลื่อนล้อเมาส์หรือกดปุ่ม + และ −'],
       ['ปลุกพลัง','โจมตีสะสมดาวจนเต็มแล้วกด X หรือแตะแถบดาว เพิ่มพลังโจมตีและลดคูลดาวน์ 30 วินาที'],
       ['โจมตี','แตะศัตรูเพื่อโจมตีต่อเนื่อง หรือกด Space ค้าง'],
@@ -212,7 +224,7 @@ function openPanel(name,returning=false){
       ['เมนู','กด Tab หรือแตะปุ่มเมนูเพื่อดูระบบทั้งหมด'],
       ['พัฒนา','กด T เพื่ออัปสกิลและเลือกอาชีพขั้นสูงที่ Lv. 30 • ใช้ท่าประจำสายด้วย E'],
       ['เก็บของ','แตะแหล่งแร่ ไม้ หรือสมุนไพรเพื่อเก็บวัตถุดิบ กด F เพื่อคราฟต์และตีบวก'],
-      ['คู่หู','กด P เพื่อจับและเลี้ยงมอนสเตอร์ • กด R จัดวิญญาณดาราจากบอส'],
+      ['คู่หู','กด P เพื่อจับและเลี้ยงมอนสเตอร์ • กด O จัดวิญญาณดาราจากบอส'],
       ...isOffline?[]:[['เล่นด้วยกัน','กด Tab → ปาร์ตี้ ชวนเพื่อนได้สูงสุด 3 คน'],['แชตโลก','กด Enter เพื่อคุยกับผู้เล่นบนเซิร์ฟเวอร์']]
     ].map(([a,b])=>`<div><b>${a}</b><span>${b}</span></div>`).join('')}</div>
     <p>เก็บเลเวลได้ถึง 100 • หลบวงโจมตีสีแดงของบอส สวมอุปกรณ์ที่ดรอปจากศัตรูเพื่อเพิ่มพลัง${isOffline?'':' และช่วยกันสู้เพื่อรับรางวัลร่วมกัน'}</p>
@@ -289,7 +301,7 @@ function receive(msg){
     if(me.look)lookDraft[cls]=me.look
     save()
   }
-  if(previous?.zone!==me.zone){
+  if(previous?.zone!==me.zone||previous?.realm!==me.realm){
     stopInput()
     target=null
     audio.scene(me.zone)
@@ -358,7 +370,7 @@ function stopInput(){
 }
 window.addEventListener('blur',stopInput)
 const dirKeys=['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyA','KeyW','KeyS','KeyD']
-const shortcuts={Tab:'menu',KeyT:'tree',KeyF:'forge',KeyP:'pets',KeyR:'souls',KeyB:'bag',KeyK:'skills',KeyJ:'quest',KeyM:'map',KeyH:'help',Enter:'chat'}
+const shortcuts={Tab:'menu',KeyT:'tree',KeyF:'forge',KeyP:'pets',KeyO:'souls',KeyB:'bag',KeyK:'skills',KeyJ:'quest',KeyM:'map',KeyH:'help',Enter:'chat'}
 window.addEventListener('keydown',e=>{
   if(e.metaKey||e.ctrlKey||e.altKey||e.target.matches('input'))return
   const k=e.code
@@ -375,6 +387,8 @@ window.addEventListener('keydown',e=>{
   else if(k==='Space'){held=true;attack(0)}
   else if(/^Digit[1-4]$/.test(k))attack(+k.slice(-1))
   else if(k==='KeyQ')attack(6)
+  else if(k==='ShiftLeft'||k==='ShiftRight')send('book',{a:'roll'})
+  else if(k==='KeyR')send('book',{a:'ultimate'})
   else if(k==='KeyX')send('awaken')
   else if(k==='KeyE')attack(5)
   else if(k==='Escape'){if(target){target=null;stopInput();move()}else openPanel('settings')}
@@ -420,6 +434,8 @@ function buildHUD(){
   $('#actions').insertAdjacentHTML('afterbegin',`<button id="stars" data-modal="skills" hidden>${ico('sparkles')} ประสานดารา <span></span></button>`)
   world.zoomFactor=settings.zoom||1
   controls({hud,move:(dx,dy)=>{if(!joy||joy.dx!==dx||joy.dy!==dy){joy={dx,dy};move()}},release:()=>{joy=null;move()},zoom,awaken:()=>send('awaken')})
+  $('#lens').insertAdjacentHTML('afterbegin','<button id="roll10" title="Shift">หลบ</button><button id="ult10" title="R">ท่าไม้ตาย</button>')
+  for(const [id,a] of [['roll10','roll'],['ult10','ultimate']])$('#'+id).onclick=()=>send('book',{a})
   $('#playerName').textContent=state.me.name
   $('#actions').classList.toggle('advanced',state.me.job>=0)
   $('#death button').hidden=state.me.zone===11
@@ -456,6 +472,9 @@ function refreshHUD(){
   $('#death').hidden=!me.dead
   if(me.dead)setText($('#death p'),'ฟื้นอัตโนมัติใน '+Math.ceil(me.dead)+' วินาที')
   const m=foes().find(m=>m.id===target)
+  setText($('#roll10'),me.roll?Math.ceil(me.roll):'หลบ')
+  $('#ult10').hidden=me.prog.book.path<0||me.lv<60
+  setText($('#ult10'),me.ultimate?Math.ceil(me.ultimate):'ท่าไม้ตาย')
   $('#partyAlert').hidden=!me.social?.invite
   $('#death button').hidden=me.zone===11
   const info=atmosphere(me.zone,state.hour)
@@ -463,7 +482,7 @@ function refreshHUD(){
   const status=adventure.activity(state)
   $('#activity').hidden=!status
   if(status)setText($('#activity'),status)
-  $('#hub').classList.toggle('badge',Boolean(me.social?.invite))
+  $('#hub').classList.toggle('badge',Boolean(me.social?.invite||me.social?.request))
   $('#target').hidden=!m
   if(m){
     setText($('#target b'),'Lv.'+(m.lv||enemies[m.kind]?.lv)+'  '+(m.name||enemies[m.kind]?.name))

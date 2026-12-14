@@ -13,7 +13,7 @@ import { classes, zones, enemies, quests } from '../public/data.js';
 async function start(t) {
   const SAVE_DIR = mkdtempSync(join(tmpdir(), 'aetherfall-'));
   const child = spawn(process.execPath, ['server.mjs'], {
-    env:{ ...process.env, PORT:'0', SAVE_DIR }, stdio:['ignore','pipe','inherit']
+    env:{ ...process.env,SUPABASE_DB_URL:'', PORT:'0', SAVE_DIR }, stdio:['ignore','pipe','inherit']
   });
   const sockets = [];
   t.after(async () => {

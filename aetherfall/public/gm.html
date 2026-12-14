@@ -1,0 +1,17 @@
+<!doctype html><html lang="th"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Aetherfall GM</title>
+<style>body{margin:6vh auto;padding:20px;max-width:820px;background:#091524;color:#daedff;font:17px system-ui}h1,a{color:#f5d991}article{padding:18px;border-radius:12px;background:#182b44;margin-bottom:17px}li{padding:8px;overflow-wrap:anywhere}</style>
+<h1>Aetherfall • ผู้ดูแล</h1><article id="status">ตรวจสอบสิทธิ์…</article>
+<a href="./">เข้าเกมเพื่อประกาศข่าว จัดกิจกรรม และจัดการผู้เล่น</a>
+<h2>รายงานล่าสุด</h2><ul></ul><script>
+async function refresh(){
+const s=document.querySelector('article'),list=document.querySelector('ul')
+try{
+const r=await fetch('./api/gm',{cache:'no-store'})
+if(!r.ok)throw Error()
+const d=await r.json()
+s.textContent='ออนไลน์ '+d.online+' คน • ตัวละคร '+d.characters+' • ที่เก็บเซฟ '+d.store+' • เวลาเปิดระบบ '+d.minutes+' นาที'
+list.replaceChildren(...d.reports.map(t=>{const li=document.createElement('li');li.textContent=new Date(t.stamp).toLocaleString('th-TH')+' • '+t.name+' • '+t.reason;return li}))
+}catch{list.replaceChildren();s.textContent='เข้าสู่ระบบด้วยบัญชี GM ในเกมก่อนเปิดหน้านี้'}
+}
+refresh();setInterval(refresh,10000)
+</script></html>

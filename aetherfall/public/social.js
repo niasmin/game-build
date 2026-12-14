@@ -2,7 +2,7 @@
 export const offlineSocial = null;
 const LIMIT = 10;
 const GUILD_LIMIT = 24;
-const tabs = ['party','guild','market','arena','rank','admin'];
+const tabs = ['network','auction','party','guild','market','arena','rank','admin'];
 const clean = (s,n) => typeof s === 'string'
   ? [...s.normalize().replace(/[\p{Cc}\p{Cf}<>]/gu,'').trim()].slice(0,n).join('') : '';
 const uid = p => ({id:p.id,name:p.name,cls:p.cls,lv:p.lv,zone:p.zone});
@@ -34,6 +34,91 @@ export function createSocial({db, atomic, readSave, writeSave} = {}) {
   const get = (sql,...args) => db.prepare(sql).get(...args);
   const all = (sql,...args) => db.prepare(sql).all(...args);
   const run = (sql,...args) => db.prepare(sql).run(...args);
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS links(kind TEXT,a TEXT,b TEXT,PRIMARY KEY(kind,a,b));
+    CREATE TABLE IF NOT EXISTS reports(author TEXT,target TEXT,reason TEXT,stamp INTEGER);
+    CREATE TABLE IF NOT EXISTS bids(id INTEGER PRIMARY KEY AUTOINCREMENT,seller TEXT,item TEXT,price INTEGER,buyer TEXT,until INTEGER);
+    CREATE TABLE IF NOT EXISTS season(file TEXT,epoch INTEGER,wins INTEGER,PRIMARY KEY(file,epoch));
+  `)
+  const season=()=>Math.floor((Date.now()+25200000)/2592000000)
+  const linked=(kind,file)=>all('SELECT CASE WHEN a=? THEN b ELSE a END AS file FROM links WHERE kind=? AND (a=? OR b=?)',file,kind,file,file).map(r=>r.file)
+  function community(p,msg,ctx){
+    const q=ctx.players.get(msg.id),now=Date.now(),say=t=>tell(p,ctx,t)
+    if(p.nextContact>now)return
+    p.nextContact=now+350
+    if(msg.action==='auction'){
+      if(!canFight(p))return
+      const item=p.bag.find(i=>i.id===msg.item)
+      if(!item||get('SELECT count(*) AS n FROM bids WHERE seller=?',p.file).n>=10)return
+      const bag=p.bag.filter(i=>i!==item)
+      atomic(()=>{
+        writeSave(p.file,{...ctx.persistent(p),bag})
+        run('INSERT INTO bids(seller,item,price,until) VALUES(?,?,?,?)',p.file,JSON.stringify(item),item.price,now+300000)
+      })
+      p.bag=bag
+    }else if(msg.action==='bid'||msg.action==='claim'){
+      if(!canFight(p)||!Number.isSafeInteger(msg.id))return
+      const row=get('SELECT * FROM bids WHERE id=?',msg.id)
+      if(!row)return
+      const bidding=msg.action==='bid'
+      const amount=row.price+10
+      if(bidding&&(row.until<=now||row.buyer===p.file||row.seller===p.file||msg.amount!==amount||p.gold<amount))return say('ราคาเปลี่ยนหรือทองไม่พอ')
+      if(!bidding&&(row.until>now||(row.buyer||row.seller)!==p.file||p.bag.length>=24))return say('ยังรับของไม่ได้')
+      const pay=bidding?row.buyer:row.buyer&&row.seller
+      const recipient=pay&&accountPlayers(ctx).find(a=>a.file===pay)
+      const next=ctx.persistent(p)
+      if(bidding)next.gold-=amount
+      else next.bag=[...p.bag,JSON.parse(row.item)]
+      atomic(()=>{
+        if(pay){
+          const other=recipient?ctx.persistent(recipient):readSave(pay)
+          writeSave(pay,{...other,gold:other.gold+row.price})
+        }
+        writeSave(p.file,next)
+        if(bidding)run('UPDATE bids SET price=?,buyer=? WHERE id=?',amount,p.file,row.id)
+        else run('DELETE FROM bids WHERE id=?',row.id)
+      })
+      if(recipient)recipient.gold+=row.price
+      p.gold=next.gold;p.bag=next.bag
+    }else if(msg.action==='agree'){
+      const req=p.request,from=ctx.players.get(req?.from)
+      if(!from||req.key!==msg.key||req.until<now)return
+      p.request=null
+      if(req.kind==='trade'){
+        const item=from.bag.find(a=>a.id===req.item)
+        if(!item||!canFight(p)||!canFight(from)||p.gold<req.price||p.bag.length>=24)return say('ไม่สามารถแลกเปลี่ยนได้')
+        const a={...ctx.persistent(p),gold:p.gold-req.price,bag:[...p.bag,item]}
+        const b={...ctx.persistent(from),gold:from.gold+req.price,bag:from.bag.filter(i=>i!==item)}
+        atomic(()=>{writeSave(p.file,a);writeSave(from.file,b)})
+        p.gold=a.gold;p.bag=a.bag;from.gold=b.gold;from.bag=b.bag
+      }else{
+        if(req.kind==='marry'&&(linked('marry',p.file).length||linked('marry',from.file).length))return say('มีคู่แล้ว')
+        run('INSERT OR IGNORE INTO links VALUES(?,?,?)',req.kind,...[p.file,from.file].sort())
+      }
+      tell(from,ctx,p.name+' ตอบรับแล้ว')
+    }else if(msg.action==='declineReq')p.request=null
+    else if(msg.action==='unlink'){
+      if(['friend','marry'].includes(msg.kind))run('DELETE FROM links WHERE kind=? AND (a=? OR b=?) AND rowid=?',msg.kind,p.file,p.file,Number(msg.link))
+    }else{
+      if(!q||p===q)return
+      const text=clean(msg.text,100)
+      if(msg.action==='report'&&text){
+        if((p.reportAt||0)>now)return
+        p.reportAt=now+60000
+        run('INSERT INTO reports VALUES(?,?,?,?)',p.file,q.file,text,now);say('ส่งรายงานแล้ว')
+      }else if(msg.action==='whisper'&&text){
+        for(const a of [p,q])a.events.push({type:'chat',id:p.id,name:'[ส่วนตัว] '+p.name+' → '+q.name,text})
+        tell(q,ctx,'ข้อความส่วนตัวจาก '+p.name+' • เปิดแชต')
+      }else if(['friend','marry','trade'].includes(msg.action)){
+        if(q.request?.until>now)return say('มีคำขอค้างอยู่')
+        const i=p.bag.find(v=>v.id===msg.item)
+        if(msg.action==='trade'&&(!i||!Number.isSafeInteger(msg.price)||msg.price<0||msg.price>999999))return
+        q.request={key:ctx.randomUUID(),from:p.id,name:p.name,kind:msg.action,until:now+45000,item:i?.id,label:i?.name,price:msg.price}
+        tell(q,ctx,p.name+' ส่งคำขอ • เปิดสังคม');say('ส่งคำขอแล้ว')
+      }
+    }
+    version++
+  }
   const guildFor = file => get('SELECT id,name,owner,wins FROM guilds JOIN guild_members ON gid=id WHERE file=?',file);
   const queue = new Set();
   let warAt = 0, lastTick = 0, version = 0;
@@ -228,7 +313,10 @@ export function createSocial({db, atomic, readSave, writeSave} = {}) {
       warAt = 0;
     }
   }
+  let cityName=''
   function finishMatch(winners,losers,war,ctx) {
+    for(const p of winners)run('INSERT INTO season VALUES(?,?,1) ON CONFLICT(file,epoch) DO UPDATE SET wins=wins+1',p.file,season())
+    if(war&&winners[0]?.guild)run("INSERT OR REPLACE INTO events VALUES('city',?)",Number(winners[0].guild))
     if (war && winners[0]?.guild)
       run('UPDATE guilds SET wins=wins+1 WHERE id=?',winners[0].guild);
     version++;
@@ -260,9 +348,11 @@ export function createSocial({db, atomic, readSave, writeSave} = {}) {
     const c = p.comm;
     try {
       switch (msg.action) {
+        case 'auction':case 'bid':case 'claim':case 'friend':case 'marry':case 'trade':case 'whisper':case 'report':case 'agree':case 'unlink':case 'declineReq':
+          community(p,msg,ctx);break;
         case 'watch':
           if (!tabs.includes(msg.tab) || (msg.tab === 'admin' && !p.socket.admin)) break;
-          c.tab = msg.tab;
+          c.tab = msg.tab; c.shop=ctx.players.get(msg.shop)?.file;
           c.page = Number.isSafeInteger(msg.page) && msg.page > 0 && msg.page < 100000 ? msg.page : 0;
           c.sort = ['lv','power','bosses','mine'].includes(msg.sort) ? msg.sort : 'lv';
           c.time = 0;
@@ -320,8 +410,8 @@ export function createSocial({db, atomic, readSave, writeSave} = {}) {
     }
     if (tab === 'market') {
       const mine = sort === 'mine';
-      const filter = mine ? 'WHERE seller=?' : '';
-      const args = mine ? [p.file] : [];
+      const filter = mine||c.shop ? 'WHERE seller=?' : '';
+      const args = mine ? [p.file] : c.shop?[c.shop]:[];
       total = get('SELECT COUNT(*) AS n FROM listings ' + filter,...args).n;
       c.page = Math.min(c.page, Math.max(0,Math.ceil(total / LIMIT)-1));
       rows = all(`SELECT id,item,price,name,seller FROM listings JOIN characters ON file=seller
@@ -337,14 +427,27 @@ export function createSocial({db, atomic, readSave, writeSave} = {}) {
     if (tab === 'arena') {
       rows = [...queue].map(q => ({...uid(q),mode:q.queue,guild:q.guildName})).slice(0,24);
     }
-    c.data = {tab,sort,page:c.page,pages:Math.ceil(total/LIMIT),rows};
+    c.details=[]
+    if(tab==='network'){
+      const people=accountPlayers(ctx).filter(q=>q!==p)
+      total=people.length
+      rows=people.slice(c.page*LIMIT,c.page*LIMIT+LIMIT).map(q=>({...uid(q),realm:q.realm}))
+      c.details=all('SELECT l.rowid AS link,kind,name FROM links l JOIN characters ON file=CASE WHEN a=? THEN b ELSE a END WHERE a=? OR b=?',p.file,p.file,p.file)
+    }
+    if(tab==='auction'){
+      total=get('SELECT COUNT(*) AS n FROM bids').n
+      rows=all('SELECT * FROM bids ORDER BY id DESC LIMIT ? OFFSET ?',LIMIT,c.page*LIMIT).map(r=>({id:r.id,name:JSON.parse(r.item).name,price:r.price,own:r.seller===p.file,highest:r.buyer===p.file,won:(r.buyer||r.seller)===p.file,left:Math.max(0,Math.ceil((r.until-now)/1000))}))
+    }
+    if(tab==='arena')c.details=all('SELECT name,wins FROM season JOIN characters USING(file) WHERE epoch=? ORDER BY wins DESC LIMIT 10',season())
+    if(tab==='admin'&&p.socket.admin)c.details=all('SELECT name,reason,stamp FROM reports JOIN characters ON file=target ORDER BY stamp DESC LIMIT 15')
+    c.data = {details:c.details,tab,sort,page:c.page,pages:Math.ceil(total/LIMIT),rows};
     return c.data;
   }
   function snapshot(p,ctx) {
     const now = Date.now();
     const invite = p.invite?.until > now ? p.invite : null;
     return {
-      admin:!!p.socket.admin,
+      request:p.request?.until>now?p.request:null,city:cityName,admin:!!p.socket.admin,
       party:p.party ? members(p,ctx).map(q => ({...uid(q),leader:q.partyLeader})) : [],
       guild:p.guild ? {id:p.guild,name:p.guildName,owner:p.guildOwner} : null,
       invite,queue:p.queue,warAt:p.queue === 'war' ? warAt : 0,
@@ -355,6 +458,9 @@ export function createSocial({db, atomic, readSave, writeSave} = {}) {
   function tick(ctx) {
     if (Date.now() < lastTick + 400) return;
     lastTick = Date.now();
+    const city=get("SELECT guilds.name,guilds.id FROM guilds JOIN events ON guilds.id=events.expires WHERE events.name='city'")
+    cityName=city?.name||''
+    for(const p of ctx.players.values())p.cityBuff=!!city&&String(city.id)===p.guild
     if (queue.size) matchmaking(ctx);
     else warAt = 0;
   }

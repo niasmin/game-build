@@ -70,3 +70,11 @@ dialog.tree,dialog.forge,dialog.menu{width:min(590px,94vw)}
 .wardrobe section{padding:7px 0;border-top:1px solid #304866}
 .wardrobe b{display:inline-block;min-width:65px}
 .summit button:disabled,.wardrobe button:disabled{opacity:.55}
+#lens #roll10,#lens #ult10{width:auto;min-width:46px;font-size:13px;padding:0 8px;color:#adffef;border-color:#6aced1}
+#lens #ult10{color:#ebcbff;border-color:#d78dfa}
+.cabin{position:relative;height:175px;overflow:hidden;border:3px solid #885334;border-radius:10px;background:linear-gradient(#0000 65%,#522e22 66%,#bc8757 67%,#613221),repeating-linear-gradient(90deg,#83543d 0 19px,#885135 20px 22px)}
+.cabin:before{content:'';position:absolute;top:12%;left:34%;width:32%;height:43%;border:6px solid #432b21;box-shadow:0 0 34px #ffe1a477;background:linear-gradient(90deg,transparent 48%,#543220 48% 52%,transparent 52%),linear-gradient(#376493,#ffcf91 70%,#377569 71%)}
+.cabin span{position:absolute;font-size:44px;z-index:1}
+.decor0{left:9%;top:0}.decor1{bottom:16%;right:10%}.decor2{left:45%;bottom:10%}.cabin .decor3{bottom:1%;left:45%;transform:scale(4,.6);z-index:0}
+.card10{margin:3px;display:inline-grid;place-items:center;width:30%;min-height:128px;background:radial-gradient(#463363,#141734);border:1px solid #bc9d64;border-radius:9px;font-size:12px}
+.card10 img{width:86px;height:86px;object-fit:contain}

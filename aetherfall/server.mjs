@@ -65,6 +65,12 @@ async function auth(req, res) {
     if (foreign(req)) return fail('ไม่อนุญาตการเชื่อมต่อจากเว็บไซต์อื่น',403);
     const path = req.url.split('?')[0];
     const old = cookie(req);
+    if(req.method==='GET'&&path==='/api/gm'){
+      if(!adminName||store.session(old)?.username!==adminName)return fail('GM only',403)
+      return reply({online:world.online,minutes:Math.floor(process.uptime()/60),store:remote?'Supabase':'SQLite',
+        characters:store.db.prepare('SELECT count(*) n FROM characters').get().n,
+        reports:store.db.prepare('SELECT name,reason,stamp FROM reports JOIN characters ON target=file ORDER BY stamp DESC LIMIT 50').all()})
+    }
     if (req.method === 'GET' && path === '/api/session') return reply(describe(store.session(old)));
     if (req.method !== 'POST' || !['/api/register','/api/login','/api/logout'].includes(path))
       return fail('ไม่พบหน้านี้',404);
@@ -100,7 +106,7 @@ async function auth(req, res) {
 }
 
 const mime = {
-  html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml',
+  webmanifest:'application/manifest+json',html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml',
   json: 'application/json', webp: 'image/webp', jpg: 'image/jpeg', jpeg: 'image/jpeg',
   png: 'image/png', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf',
   ico: 'image/x-icon', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', mp4:'video/mp4'

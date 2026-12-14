@@ -34,7 +34,12 @@ const townsfolk = [
   ['smith','ช่างตีเหล็ก',1246,550],
   ['inn','โรงแรม',1050,915],
   ['guild','สมาคมกิลด์',704,819],
-  ['market','ตลาดกลาง',1395,816]
+  ['market','ตลาดกลาง',1395,816],
+  ['paths','วิหารฝึกยุทธ์',1050,322],
+  ['home','เขตบ้านสวน',424,570],
+  ['auction','หอประมูล',1640,560],
+  ['season','ลานเทศกาล',489,1035],
+  ['summit','ประตูดารา',1630,1060]
 ];
 const resources = {
   wood:[0,'ไม้','#ffce6b'],
@@ -141,7 +146,8 @@ export class World {
   update(state, id) {
     const t = nowSec();
     const next = state.me.zone;
-    if (next !== this.zone || id !== this.id) {
+    if (next !== this.zone || id !== this.id || this.realm!==state.me.realm) {
+      this.realm=state.me.realm
       this.zone = next;
       this.id = id;
       this.map = this.image(next===10 ? 'dungeon' : next===11 ? 'arena' : 'map' + next);
@@ -150,7 +156,7 @@ export class World {
       this.last = 0;
       this.enter = t;
       this.objects = next===9 ? townsfolk.map(([id,name,x,y],i)=>({
-        npc:id,name,x,y,originX:x,originY:y,index:i,h:96,img:this.image('npc'+i)
+        npc:id,name,x,y,originX:x,originY:y,index:i,h:96,img:this.image('npc'+(i%5))
       })) : [];
     }
     if (next!==9) {
@@ -181,6 +187,7 @@ export class World {
       // tween unfinished. Avoid accumulating lag on a slower device.
       u.fromX = u.start === t ? u.x : u.data.x;
       u.fromY = u.start === t ? u.y : u.data.y;
+      if(d.dead&&!u.data.dead)u.fell=t
       u.data = d;
       u.time = t;
       if (!isMob(d)) {
@@ -699,6 +706,23 @@ function body(ctx,u,t,hero) {
   ctx.scale(face*(1-squash*.56), (1+squash)*(1-dying*.32)*(.85+.15*rise));
   ctx.rotate(stride*.065 + attack*.24 - hit*.14 - dying*.4 + (d.dead ? -.64 : 0));
   if (d.dead) ctx.translate(w*.22,h*.2);
+  if(d.hide||d.ward)ctx.globalAlpha*=.4
+  if(d.phase){ctx.filter='hue-rotate(145deg) saturate(2)';ctx.scale(1.19,1.19)}
+  if(d.cls!=null){
+    if(d.dead){
+      const fall=ease(clamp((t-(u.fell??t-1))/.48))
+      ctx.rotate(.64-fall*[1.43,1.12,.9][d.cls])
+      if(d.cls===2)ctx.translate(0,-18*fall)
+    }else{
+      const jog=d.style?.mount?1.4:.75
+      ctx.translate([0,-9,-3][d.cls]*attack,-jog*[3,6,9][d.cls]*abs(stride))
+      ctx.rotate([.07,-.13,-.25][d.cls]*attack+jog*[.04,.08,-.04][d.cls]*stride)
+    }
+  }
+  if(attack&&d.cls!=null){
+    const dye=['#ffd376','#7fffd7','#c5a6ff'][d.cls]
+    arc(ctx,0,-h*.45,h*(.48+.45*attack),dye,4,-1.7+attack,2.1)
+  }
   if(isMob(d))ctx.drawImage(img,-w/2,-h,w,h);else avatar(ctx,d,img,w,h,u,t);
   const flash = max(d.frozen>0 ? .14 : 0, hit-.15, dying*.8);
   if (flash > 0) {
@@ -721,7 +745,7 @@ function label(ctx,u,t,hero,target,scale,labels,cam,vw) {
   const d = u.data;
   const enemy = enemies[d.kind];
   const boss = isBoss(d);
-  const name = enemy?.name ?? d.name;
+  const name = enemy?.name ?? ((d.title?d.title+' • ':'')+d.name);
   const level = "Lv." + (d.lv ?? enemy?.lv);
   const fs = boss || hero ? 15 : 13;
   ctx.font = '700 ' + fs+'px '+font;
@@ -1181,13 +1205,43 @@ function avatar(c,d,img,w,h,u,t=0){
  if(plus||d.job>=0){c.shadowColor=jobColor[d.job]||'#ffbd3a';c.shadowBlur=10+plus}
  c.filter='hue-rotate('+[0,50,120,170,230,300][l.color]+'deg)'
  const a=u?.atlas
- if(a?.naturalWidth&&l.sex===Number(d.cls>0)&&d.job<0&&(u.speed>.2||t-u.attack<.38)){
+ if(!d.dead&&a?.naturalWidth&&l.sex===Number(d.cls>0)&&d.job<0&&(u.speed>.2||t-u.attack<.38)){
  let i=t-u.attack<.38?4*(u.slot?2:1)+Math.floor((t-u.attack)*10):Math.floor(t*10)%4
  c.drawImage(a,i%4*362,Math.floor(i/4)*362,362,362,-h*.59,-h*1.1,h*1.18,h*1.18)
  }else c.drawImage(img,-w/2,-h,w,h)
  c.restore()
  if(l.hair){for(let x of l.hair===1?[-.32]:[-.32,.28])disc(c,h*x,-h*.8,h*.105,['#ddd','#222','#fff','#a32','#edb847','#9674bc'][l.color])}
  if(l.face)sparkle(c,h*.05,-h*.59,h*.052,l.face===1?'#ef4033':'#44bdff')
+ const weapon=d.gearView?.weapon,armor=d.gearView?.armor
+ const dyes=['#c7d9e9','#51e09e','#54aaff','#de80ff','#ffad45','#ff6262','#a3ffee']
+ if(armor){
+   c.save()
+   c.strokeStyle=dyes[armor.rarity];c.lineWidth=h*.018
+   for(const side of [-1,1]){
+     c.beginPath();c.moveTo(side*h*.09,-h*.52);c.lineTo(side*h*.23,-h*.48);c.lineTo(side*h*.17,-h*.37);c.stroke()
+   }
+   c.restore()
+ }
+ if(weapon){
+   c.save();c.translate(h*.19,-h*.34)
+   c.rotate(.75+sin((t-(u?.attack||0))*8)*.08)
+   c.strokeStyle=dyes[weapon.rarity];c.lineWidth=h*.027
+   c.shadowColor=weapon.plus>=10?'#ff6526':weapon.plus>=5?'#c690ff':c.strokeStyle
+   c.shadowBlur=weapon.plus*1.5
+   c.beginPath()
+   if(d.cls===1)c.arc(0,0,h*.29,-1.55,1.55)
+   else {c.moveTo(0,h*.12);c.lineTo(0,-h*.46)}
+   c.stroke()
+   if(d.cls===0)polygon(c,[-.06*h,0,.06*h,0,0,-.5*h],c.strokeStyle)
+   if(d.cls===2)disc(c,0,-h*.47,h*.073,c.strokeStyle)
+   if(weapon.plus)sparkle(c,0,-h*.46,h*(.04+weapon.plus*.006),'#fff8c8')
+   c.restore()
+ }
+ if(d.spirit){
+   const key=d.path===2?19:21
+   const familiar=steeds[key]??=asset('e'+key)
+   if(familiar.naturalWidth)c.drawImage(familiar,-h*.95,-h*(1.2+.1*sin(t*5)),h*.62,h*.62)
+ }
  Object.values(d.gearView||{}).forEach((v,i)=>{if(v)sparkle(c,(-.25+.10*i)*h,-h*.32,h*.055,['#fff','#64fdb4','#509aff','#df85ff','#ffb450','#ff526e','#78fff3'][v.rarity])})
  c.restore()
  if(horse?.naturalWidth){

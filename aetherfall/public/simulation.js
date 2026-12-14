@@ -1,3 +1,4 @@
+import {init,bonus,pulse,act,badges} from './chronicle.js'
 import {initStar,modes,configure,rebirth,waves,finish,towerKind} from './ascension.js'
 import {slots,rarityFor,rollBonus} from './equipment.js'
 import {calendar,collect,recordKill} from './rewards.js'
@@ -37,7 +38,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
   const CENTER = {x:1050, y:700};
   const instances = new Map();
   const ctx = {
-    players, notify, broadcast, emit, spawn, persistent, attributes, disconnect, startMatch, spawnWorld,
+    players, keepInside,together,notify, broadcast, emit, spawn, persistent, attributes, disconnect, startMatch, spawnWorld,
     gainXP, strike, heal, enemiesOf, alliesOf, randomUUID, loot, dist, tickSeconds:1/20,
   };
   const BAG_CAP = 24;
@@ -45,22 +46,23 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
   const round = x => Math.round(x * 100) / 100;
   const nextXP = lv => lv >= LEVEL_CAP ? 0 : 90 + (lv - 1) * 20 + Math.max(0,lv-9)*75;
   const lately = (time, sec) => performance.now() - time < sec * 1000;
+  const place=p=>p.instance||((p.realm||0)*100+p.zone)
   function broadcast(zone, event) {
     for (const p of players.values()) {
-      if (zone == null || (p.instance || p.zone) === zone) p.events.push(event);
+      if (zone == null || place(p) === zone) p.events.push(event);
     }
   }
   function emit(entity, event) {
-    broadcast(entity.instance || entity.zone, event);
+    broadcast(place(entity), event);
   }
   function together(a,b) {
-    return a.zone === b.zone && a.instance === b.instance;
+    return a.zone === b.zone && place(a)===place(b);
   }
   function alliesOf(p) {
     return [...players.values()].filter(a => together(p,a) && a.team === p.team && !a.dead);
   }
   function monsters(p) {
-    return instances.get(p.instance)?.mobs || mobs[p.zone] || [];
+    return instances.get(p.instance)?.mobs || realms[p.realm][p.zone] || [];
   }
   function enemiesOf(p) {
     if (p.zone === 11) return [...players.values()].filter(a => together(p,a) && a.team !== p.team && !a.dead);
@@ -78,7 +80,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     for (const [slot,item] of Object.entries(p.gear)) {
       gearView[slot] = item ? {plus:item.plus || 0,rarity:item.rarity} : null;
     }
-    return { style:p.prog.star, awake:p.awake,charge:p.charge,id, name, cls, lv, x:round(x), look:p.look, job:p.job, pet:p.pet, gearView, team:p.team,
+    return { title:p.prog.book.title?badges[p.prog.book.title]:'',hide:p.hide,ward:p.ward,spirit:p.spirit,path:p.prog.book.path,style:p.prog.star, awake:p.awake,charge:p.charge,id, name, cls, lv, x:round(x), look:p.look, job:p.job, pet:p.pet, gearView, team:p.team,
       hostile:zone === 11 && p.team !== perspective.team, frozen:p.frozen, guildName:p.guildName || null, y:round(y), hp:Math.ceil(hp), maxHp,
       mp:Math.floor(mp), maxMp, zone, dir, dead:round(dead), shield:round(shield) };
   }
@@ -102,7 +104,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     const room = instances.get(p.instance);
     return { ...persistent(p), ...actor(p,p), atk, def, next:nextXP(p.lv), cd:cd.map(round),
       social:social?.snapshot(p,ctx) || null,
-      worlds:mobs.flatMap((list,z)=>list.some(m=>m.kind===29&&m.hp>0)?[z]:[]),
+      realm:p.realm,roll:p.roll,ultimate:p.ultimate,worlds:realms[p.realm].flatMap((list,z)=>list.some(m=>m.kind===29&&m.hp>0)?[z]:[]),
       dungeon:p.zone === 10 ? {mode:room.mode,floor:room.floor,wave:room.wave,total:room.waves?.length,id:room.id, size:room.size, lv:room.lv, cleared:room.cleared, left:room.left} : null,
       arena:p.zone === 11 ? {id:room.id, war:room.war, team:p.team, left:room.left, winner:room.winner} : null,
       potionCd:round(potionCd), stars:[...p.stars], starTime:p.starTime };
@@ -121,7 +123,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     }
     p.critBonus = 0;
     p.moveBonus = 0;
-    progressAttributes(p,ctx);
+    progressAttributes(p,ctx);bonus(p)
     const rankBonus=p.prog.star.rebirth
     p.atk+=40*rankBonus
     p.def+=15*rankBonus
@@ -173,7 +175,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
       travelCd:0, chatTime:-Infinity, events:[], dirty:true
     };
     if (!Number.isInteger(p.zone) || p.zone < 0 || p.zone > 9 || zones[p.zone].lv > p.lv) p.zone = 0;
-    progressJoin(p,ctx);initStar(p)
+    progressJoin(p,ctx);initStar(p);init(p);p.realm=0
     calendar(p,now(),true)
     social?.join(p,ctx);
     attributes(p);
@@ -214,12 +216,13 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     [[751,883],[489,471],[1340,1125],[1580,700],[982,271],[387,1093]],
     [[1550,330]],
   ];
-  const mobs = zones.slice(0,10).map((_,z) => z === 9 ? [] :
+  const realms=Array.from({length:4},(_,realm)=>zones.slice(0,10).map((_,z) => z === 9 ? [] :
     spawns.flatMap((positions,i) => positions.map(([x,y],n) =>
-      makeMob(3*z+i,z,x,y,'e'+(3*z+i)+'-'+n))));
+      makeMob(3*z+i,z,x,y,'e'+(3*z+i)+'-'+n)))));
+  for(const [realm,lists] of realms.entries())for(const list of lists)for(const m of list)m.realm=realm
   function visibleMob(m) {
     const { id, kind, x, y, hp, maxHp, dir, cast, boss,lv } = m;
-    return { id, kind, x:round(x), y:round(y), hp, maxHp, dir, cast, frozen:m.frozen, boss, lv };
+    return { id, kind, x:round(x), y:round(y), hp, maxHp, dir, cast, frozen:m.frozen, boss, lv,phase:m.phase };
   }
   const titles = ['แสงดาว','จันทรา','เพลิงนิล','สุริยัน','เหมันต์','วารี','วิญญาณ','นภา','อเวจี','อรุณา','ผลึก'];
   function loot(p, m) {
@@ -267,7 +270,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
       p.prog.crystal+=4
       notify(p,'ปราบเวิลด์บอส • ผลึกดาว +4')
     }
-    const gold = m.gold + randint(0,4);
+    const gold = Math.round(m.gold*(p.cityBuff?1.1:1)) + randint(0,4);
     const xp = p.lv >= LEVEL_CAP ? 0 : Math.ceil(m.xp * (social?.xpRate || 1) / (p.lv - m.lv > 14 ? 3 : 1));
     if (m.boss) p.bosses++;
     p.gold += gold;
@@ -307,11 +310,15 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     hitEvent(p, -Math.ceil(amount));
   }
   function strike(p,m,power,freeze=0,secondary=false){ if(!secondary)power*=progressDamage(p,p.lastSlot)*(p.awake>0?1.65:1)*(p.lastSlot===0&&p.combo===3?1.4:1)
-    if(!m.hp)return 0;if(m.cls!=null){let v=Math.max(1,Math.round((p.atk*power-m.def*.5)*(m.shield?.5:1)));m.hp=Math.max(0,m.hp-v);hitEvent(m,v);if(!m.hp)m.dead=6;return v}
+    if(!m.hp||m.ward||m.hide)return 0;if(m.cls!=null){let v=Math.max(1,Math.round((p.atk*power-m.def*.5)*(m.shield?.5:1)));m.hp=Math.max(0,m.hp-v);hitEvent(m,v);if(!m.hp)m.dead=6;return v}
     const crit = Math.random() < (p.cls === 1 ? .17 : .11);
     const amount = Math.round(p.atk * power * randint(95,105) / 100 * (crit ? 1.6 : 1));
     const dealt = Math.min(amount, m.hp);
     m.hp -= dealt;
+    if(m.hp&&m.boss&&!m.phase&&m.hp<m.maxHp*.45){
+      m.phase=true;m.speed*=1.35;m.atk=Math.ceil(m.atk*1.18);m.special=0
+      emit(m,{type:'notice',text:'บอสเข้าสู่ร่างคลั่ง • หลบวงแดง'})
+    }
     if(!secondary)progressHit(p,m,dealt,ctx)
     m.attackers.set(p.id, performance.now());
     if(p.party)for(let a of alliesOf(p))if(a.party===p.party)m.attackers.set(a.id,performance.now())
@@ -348,6 +355,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     return dealt;
   }
   function hurt(p, m, special = false) {
+    if(p.ward||p.hide)return
     const raw = m.atk * (special ? 2.7 : 1) + randint(-2,2);
     const damage = Math.round(Math.max(raw - p.def * .7, raw * .4) * (p.shield > 0 ? .5 : 1));
     p.hp = Math.max(0, p.hp - damage);
@@ -553,7 +561,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
   const timer = n => round(Math.max(0, n - tickSeconds));
   function updatePlayer(p) {
     calendar(p,now())
-    p.awake=timer(p.awake)
+    pulse(p,ctx,timer);p.awake=timer(p.awake)
     if(p.zone===11&&p.dead)return; if(p.gather&&dist(p,p.gather)<60){let n=p.gather;stopMoving(p);if(available(p.zone,n)){taken.set(p.zone+n.id,now()+15000);progressGather(p,n.type,ctx)}}; if(!p.dead)progressTick(p,ctx)
     if (p.starTime) {
       p.starTime = timer(p.starTime);
@@ -571,6 +579,14 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     p.mp = Math.min(p.maxMp, p.mp + tickSeconds * 5);
     if (!lately(p.combat, 5)) p.hp = Math.min(p.maxHp, p.hp + Math.ceil(.04 * p.maxHp) * tickSeconds);
     const speed = [225,255,232][p.cls] * tickSeconds * (p.prog.star.mount&&p.zone!==11?1.35:1);
+    if(p.vector&&p.zone<9&&!p.travelCd&&!lately(p.combat,3)){
+      const side=p.x>=1845&&p.vector.x>0?1:p.x<=255&&p.vector.x<0?-1:0
+      const z=p.zone+side
+      if(side&&z>=0&&z<9&&p.lv>=zones[z].lv){
+        for(const m of monsters(p))m.attackers.delete(p.id)
+        p.zone=z;p.x=side===1?280:1820;p.travelCd=2;p.dirty=true;p.gather=null
+      }
+    }
     if (p.vector) {
       if (!lately(p.vector.time, 2)) p.vector = null;
       else {
@@ -622,9 +638,9 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     if (m.frozen) return;
     for (const [id,time] of m.attackers) {
       const p = players.get(id);
-      if (!p || p.dead || p.zone !== m.zone || dist(p,m) > 850 || !lately(time,18)) m.attackers.delete(id);
+      if (!p || p.dead || !together(p,m) || dist(p,m) > 850 || !lately(time,18)) m.attackers.delete(id);
     }
-    const target = party.filter(p => !p.dead && (m.attackers.has(p.id) ||
+    const target = party.filter(p => !p.dead && !p.hide && (m.attackers.has(p.id) ||
       (m.hostile && dist(m,p) < 180 && dist(CENTER,p) > 140) ||
       (m.boss && dist(m,p) < 190))).sort(closest(m))[0];
     if (!target || dist(m,m.home) > 790 || m.returning) {
@@ -680,9 +696,19 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
   }
   const taken=new Map(),available=(z,n)=>z<9&&!(taken.get(z+n.id)>now())
   function nextWave(r){
+    if(r.mode==='rift'&&r.wave){
+      const boon=randint(0,2)
+      for(const p of players.values())if(p.instance===r.id){
+        if(!boon)p.hp=p.maxHp
+        if(boon===1)p.awake=12
+        if(boon===2)p.shield=12
+        notify(p,'พรสุ่ม • '+['ฟื้นชีวิตเต็ม','ปลุกพลัง 12 วิ','โล่ 12 วิ'][boon])
+      }
+    }
     const kinds=r.waves[r.wave++]
     r.mobs=kinds.map((kind,i)=>{
       const m=makeMob(kind,10,1360,kinds.length===1?700:580+i*240,randomUUID(),r.lv,r.size,r.id)
+      if(r.mode==='rift'&&kind!==29)m.kind=randint(0,8)*3+(kind===27?2:randint(0,1))
       if(r.mode==='tower'){
         // Rotate enemy families while keeping floor-based stats and XP.
         m.kind=towerKind(r.floor)
@@ -694,16 +720,16 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     })
   }
   function challenge(p,mode){
-    const spec=modes[mode],solo=mode==='tower'
+    const spec=modes[mode],solo=mode==='tower'||mode==='rift'
     const team=solo||!p.party?[p]:[...players.values()].filter(q=>q.party===p.party)
     if((!solo&&p.party&&!p.partyLeader)||team.some(q=>q.instance||q.dead||q.queue||q.lv<spec.min))
       return notify(p,'ตรวจสอบเลเวลและสถานะทีม • ให้หัวหน้าทีมเป็นผู้เข้า')
-    const floor=solo?p.prog.star.floor+1:0
+    const floor=mode==='tower'?p.prog.star.floor+1:0
     if(floor>100)return notify(p,'พิชิตครบ 100 ชั้นแล้ว')
-    if(team.some(q=>q.bag.length>24-(solo?1:mode==='raid'?4:3)))return notify(p,'ช่องกระเป๋าทีมไม่พอ • เว้น 1 ช่องสำหรับหอคอย 3 สำหรับวิหาร 4 สำหรับเรด')
+    if(team.some(q=>q.bag.length>24-(mode==='rift'?5:solo?1:mode==='raid'?4:3)))return notify(p,'ช่องกระเป๋าทีมไม่พอ • เว้น 5 ช่องสำหรับรอยแยก 1 ช่องสำหรับหอคอย 3 สำหรับวิหาร 4 สำหรับเรด')
     const r=enter(team,10)
     Object.assign(r,{mode,floor,wave:0,waves:waves(mode,floor),left:spec.time})
-    if(solo)r.lv=floor
+    if(floor)r.lv=floor
     nextWave(r)
   }
   function enter(group,z,war=false){
@@ -718,16 +744,27 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     a.forEach(p=>p.team=1);b.forEach(p=>p.team=2);enter([...a,...b],11,war);return true
   }
   function spawnWorld(z,k=29){
-    if(mobs[z].some(m=>m.kind===k&&m.hp>0))return false
+    let added=false
+    for(const [realm,mobs] of realms.entries()){
+    if(mobs[z].some(m=>m.kind===k&&m.hp>0))continue
     mobs[z]=mobs[z].filter(m=>m.kind!==k||m.hp>0)
-    mobs[z].push(makeMob(k,z,460,460,randomUUID(),zones[z].lv+6));return true
+    mobs[z].push(makeMob(k,z,460,460,randomUUID(),zones[z].lv+6));mobs[z].at(-1).realm=realm;added=true
+    }return added
   }
   function extra(p,msg){
+    if(msg.type==='book'){act(p,msg,ctx,now());return true}
+    if(msg.type==='realm'){
+      if(!p.instance&&!p.queue&&!p.party&&!p.travelCd&&!lately(p.combat,5)&&Number.isInteger(msg.n)&&msg.n>=0&&msg.n<4){
+        for(const m of monsters(p))m.attackers.delete(p.id)
+        p.realm=msg.n;p.travelCd=5;spawn(p)
+      }else notify(p,'ออกจากทีมและพักการต่อสู้ 5 วินาทีก่อนย้าย')
+      return true
+    }
     if(msg.type==='challenge'&&typeof msg.mode==='string'&&Object.hasOwn(modes,msg.mode)){challenge(p,msg.mode);return true}
     if(msg.type==='style'){configure(p,msg.key,msg.n);return true}
     if(msg.type==='rebirth'){
       if(rebirth(p,msg)){
-        for(const list of mobs)for(const m of list)m.attackers.delete(p.id)
+        for(const list of realms[p.realm])for(const m of list)m.attackers.delete(p.id)
         attributes(p);spawn(p);save(p);notify(p,'จุติสำเร็จ • รอบที่ '+p.prog.star.rebirth)
       }else notify(p,'ต้องมีเลเวล 100 และอยู่นอกสนามหรือคิว')
       return true
@@ -758,7 +795,7 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
     if(w!==windowId){windowId=w;spawnWorld(w%9);spawnWorld((w+3)%9,28)}
     for(const p of players.values())updatePlayer(p)
     const groups=new Map()
-    for(const p of players.values()){const k=p.instance||p.zone;if(!groups.has(k))groups.set(k,[]);groups.get(k).push(p)}
+    for(const p of players.values()){const k=place(p);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(p)}
     for(const [id,r] of instances){
       const team=groups.get(id)||[]
       if(!team.length){instances.delete(id);continue}

@@ -3,7 +3,7 @@ WORKDIR /game
 COPY --chown=node:node package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 COPY --chown=node:node public ./public
-COPY --chown=node:node server.mjs storage.mjs cloud.mjs ./
+COPY --chown=node:node server.mjs storage.mjs backup.mjs cloud.mjs ./
 RUN mkdir -p /data && chown node:node /data
 USER node
 ENV NODE_ENV=production PORT=3000 SAVE_DIR=/data

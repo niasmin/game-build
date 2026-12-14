@@ -1,0 +1,21 @@
+import {DatabaseSync,backup} from 'node:sqlite'
+import {mkdirSync,existsSync,chmodSync} from 'node:fs'
+import {resolve} from 'node:path'
+process.umask(0o077)
+const [action,source,dest]=process.argv.slice(2)
+if(!['backup','restore'].includes(action)||!source||!dest)throw Error('node backup.mjs backup|restore SOURCE_DIR NEW_DIR')
+const src=resolve(source,'aetherfall.sqlite')
+if(!existsSync(src)||existsSync(dest))throw Error('Source required and destination must be new')
+const db=new DatabaseSync(src,{readOnly:true})
+if(db.prepare('pragma integrity_check').get().integrity_check!=='ok')throw Error('Invalid backup')
+db.prepare('select file from characters limit 1').get()
+mkdirSync(dest,{mode:0o700})
+const out=resolve(dest,'aetherfall.sqlite')
+await backup(db,out)
+db.close()
+chmodSync(out,0o600)
+const restored=new DatabaseSync(out)
+if(action==='restore')restored.exec('delete from sessions')
+if(restored.prepare('pragma integrity_check').get().integrity_check!=='ok')throw Error('Integrity check failed')
+restored.close()
+console.log('Verified',out)

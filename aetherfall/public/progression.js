@@ -90,5 +90,5 @@ export function progressTick(p,c){
  if((p.petTimer=(p.petTimer||0)-1)>0)return
  p.petTimer=30
  let m=c.enemiesOf(p).find(a=>a.attackers.has(p.id)&&c.dist(a,p)<500)
- if(m)c.strike(p,m,.45+p.prog.pets[p.pet]*.04,0,true)
+ if(m)c.strike(p,m,(.45+p.prog.pets[p.pet]*.04)*(p.prog.book.pet[p.pet]?1.75:1),0,true)
 }

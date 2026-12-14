@@ -21,3 +21,7 @@ document.querySelectorAll('[data-art]').forEach(el=>el.src=window.assets[el.data
 ${js}</script>`)
 fs.writeFileSync(join(out,'Aetherfall.html'),html)
 
+// Static package for a dedicated directory, including the standalone game.
+fs.writeFileSync(join(out,'index.html'),html)
+for(const file of ['manifest.webmanifest','sw.js','star192.png','star512.png','news.html'])
+  fs.copyFileSync(join('public',file),join(out,file))

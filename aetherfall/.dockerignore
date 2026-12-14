@@ -10,3 +10,4 @@ node_modules/*
 !node_modules/ws
 !node_modules/ws/**
 !cloud.mjs
+!backup.mjs

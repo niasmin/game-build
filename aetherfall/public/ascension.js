@@ -1,4 +1,5 @@
 export const modes={
+ rift:{name:'รอยแยกโชคชะตา',min:5,time:360},
  tower:{name:'หอคอยร้อยชั้น',min:1,time:120},
  legend:{name:'วิหารผลึกตำนาน',min:60,time:240},
  raid:{name:'เรดมังกรสวรรค์',min:40,time:360}
@@ -28,6 +29,7 @@ export function rebirth(p,msg){
 }
 export function waves(mode,floor){
  if(mode==='tower')return [[floor%10?28:floor===100?29:27]]
+ if(mode==='rift')return Array.from({length:5},(_,i)=>[i===4?29:Math.random()<.3?27:28])
  if(mode==='raid')return [[28,28],[27],[29]]
  return [[28,28],[27]]
 }
@@ -36,7 +38,8 @@ export function finish(p,r,notify){
  if(r.mode==='tower'){
    if(s.floor+1!==r.floor)return
    s.floor++
- }else s[r.mode]++
+ }else if(r.mode==='rift')p.prog.book.runs++
+ else s[r.mode]++
  const n=r.mode==='tower'?(r.floor%10?1:5):r.mode==='legend'?6:10
  p.prog.crystal+=n
  p.gold+=100*n

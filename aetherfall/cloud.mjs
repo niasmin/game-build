@@ -1,6 +1,6 @@
 import pg from 'pg'
 import {createHash} from 'node:crypto'
-const tables=['accounts','characters','guilds','guild_members','events','listings']
+const tables=['accounts','characters','guilds','guild_members','events','listings','links','reports','bids','season']
 export function snapshot(db){
  const data={}
  for(const table of tables)data[table]=db.prepare('select * from '+table+' order by rowid').all()
@@ -14,7 +14,7 @@ function restore({db,atomic},data){
    for(const t of tables){
      const cols=db.prepare('pragma table_info('+t+')').all().map(c=>c.name)
      const stmt=db.prepare('insert into '+t+' values ('+cols.map(()=>'?').join(',')+')')
-     for(const row of data[t])stmt.run(...cols.map(k=>k==='hash'?Buffer.from(row[k],'base64'):row[k]))
+     for(const row of data[t]||[])stmt.run(...cols.map(k=>k==='hash'?Buffer.from(row[k],'base64'):row[k]))
    }
  })
 }
