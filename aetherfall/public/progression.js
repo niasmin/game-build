@@ -1,3 +1,4 @@
+import {slots,starCount,reforge} from './equipment.js'
 import { classes, enemies } from './data.js';
 
 const dist = (a,b) => Math.hypot(a.x-b.x, a.y-b.y);
@@ -28,9 +29,15 @@ export function enhanceCost(item){
 }
 export const jobs=['Paladin','Berserker','Samurai','Sniper','Beast Master','Assassin','Archmage','Necromancer','Priest'].map((name,i)=>({name,skill:{name:['แสงพิทักษ์','คลั่งโลหิต','ตัดมิติ','ศรดาวดับ','ฝูงอสูร','เงาสังหาร','มหาวิบัติ','สูบชีพ','พรนิรันดร์'][i],desc:['โจมตีและเปิดโล่ 8 วินาที','โจมตี 850%','พุ่งฟันและหยุด 3 วิ','ยิงไกล 900%','โจมตีแรงขึ้นเมื่อมีคู่หู','โจมตี 800% และหยุด 2 วิ','ระเบิดวงกว้าง','โจมตีพร้อมดูดเลือด','ฟื้นพลังทีม 50%'][i],mp:35,lv:30,range:i===3?660:460,cd:12}}))
 export const souls=['ไฟ • เผาไหม้','น้ำแข็ง • แช่แข็ง','ความมืด • ดูดเลือด','สายฟ้า • ชิ่ง']
-export function itemStats(i){return {atk:i.atk+(i.atk?2*i.plus||0:0)+(i.gem===0?6:0),def:i.def+(i.def?i.plus||0:0)+(i.gem===1?4:0),maxHp:i.gem===2?50:0}}
-export function progressJoin(p){p.prog??={r:[0,0,0,0,0],ore:0,wood:0,herb:0,crystal:0,food:0,trap:1,owned:[],active:[],pets:{}}}
-export function progressAttributes(p){for(let i of Object.values(p.gear))if(i){let a=itemStats(i);p.atk+=a.atk-i.atk;p.def+=a.def-i.def;p.maxHp+=a.maxHp}}
+export function itemStats(i){return {atk:i.atk+(i.bonus?.atk||0)+(i.atk?2*i.plus||0:0)+(i.gem===0?6:0),def:i.def+(i.bonus?.def||0)+(i.def?i.plus||0:0)+(i.gem===1?4:0),maxHp:(i.gem===2?50:0)+(i.bonus?.maxHp||0)}}
+export function progressJoin(p){for(const slot in slots)p.gear[slot]??=null;p.prog??={r:[0,0,0,0,0],ore:0,wood:0,herb:0,crystal:0,food:0,trap:1,owned:[],active:[],pets:{}}}
+export function progressAttributes(p){
+ const count=starCount(p.gear)
+ if(count>=2)p.maxHp+=150
+ if(count>=4)p.def+=20
+ if(count>=6)p.atk+=40
+ p.drain=count?0.03:0
+ for(let i of Object.values(p.gear))if(i){let a=itemStats(i);p.atk+=a.atk-i.atk;p.def+=a.def-i.def;p.maxHp+=a.maxHp}}
 export function progressSkill(p,k){
  if(k===5)return jobs[p.job]?.skill
  const s=classes[p.cls].skills[k];if(s)return {...s,cd:Math.round(s.cd*(1-.025*p.prog.r[k])*100)/100}
@@ -45,6 +52,7 @@ export function progressSpecial(p,m,c){
  else {let d=c.strike(p,m,[5,8.5,7,9,p.pet>=0?10:5,8,6,6,3][j],j===2?3:j===5?2:0);if(j===7)c.heal(p,d*.45)}
 }
 export function progressHit(p,m,d,c){
+ if(p.drain)c.heal(p,d*p.drain)
  const s=p.prog.active
  if(s.includes(2))c.heal(p,d*.08)
  if(s.includes(1)&&Math.random()<.2)m.frozen=1
@@ -61,7 +69,10 @@ export function progressOrder(p,msg,c){
  if(msg.type!=='develop')return false
  const g=p.prog,k=msg.k,i=p.gear[msg.slot]
  if(!Number.isInteger(k)||k<0)return true
- if(msg.a==='job'&&p.lv>=30&&p.job===-1&&k<3)p.job=p.cls*3+k
+ if(msg.a==='transfer'||msg.a==='reroll'){
+   c.notify(p,reforge(p,msg)?(msg.a==='transfer'?'ย้ายค่าตีบวกไปยังของในกระเป๋าแล้ว':'สุ่มโบนัสใหม่แล้ว'):'ตรวจสอบอุปกรณ์ ทอง และผลึกอีกครั้ง')
+ }
+ else if(msg.a==='job'&&p.lv>=30&&p.job===-1&&k<3)p.job=p.cls*3+k
  else if(msg.a==='rank'&&k<5&&g.r[k]<15&&g.r.reduce((a,b)=>a+b)<p.lv)g.r[k]++
  else if(msg.a==='soul'&&g.owned.includes(k)){if(g.active.includes(k))g.active.splice(g.active.indexOf(k),1);else if(g.active.length<3)g.active.push(k)}
  else if(msg.a==='trap'&&g.trap&&!g.armed){g.trap--;g.armed=true}

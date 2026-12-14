@@ -167,3 +167,6 @@ dialog.map,dialog.bag{width:min(670px,94vw)}
 #actions .charged:after{content:"";background:#fff5b4;position:absolute;top:-5px;width:9px;height:9px;border:1px solid #edb24e;transform:rotate(45deg);box-shadow:0 0 7px 3px #efad37}
 .story b{color:var(--gold)}
 .quest .story{margin-bottom:18px}
+.r4{color:#ffb458}.r5{color:#ff7886}.r6{color:#83fff1;text-shadow:0 0 8px #936aff}
+.starSet{margin:12px 0;padding:9px 12px;border-left:2px solid #c5a469;background:#091929;color:#b5c5d7;font-size:13px}
+.starSet b{color:#ffdb95}.starSet strong{color:#71f5d4}

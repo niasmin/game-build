@@ -1,10 +1,11 @@
+import {bonusText,tiers} from './equipment.js'
 import {journal} from './rewards.js'
 import {zones,classes,enemies} from './data.js'
 import {jobs,souls,recipes,materials,gems} from './progression.js'
 export const titles={journal:['star','รางวัลและสมุดอสูร'],account:['user-round','บัญชีผู้เล่น'],look:['brush','ปรับแต่งตัวละคร'],menu:['layout-grid','เมนูนักผจญภัย'],npc:['store','นครหลวงอรุณา'],tree:['network','ผังสกิล'],forge:['hammer','โรงตีเหล็ก'],pets:['paw-print','สัตว์เลี้ยง'],souls:['orbit','วิญญาณดารา'],party:['users','ปาร์ตี้'],guild:['castle','กิลด์'],market:['store','ตลาดกลาง'],rank:['trophy','อันดับ'],arena:['swords','สนามประลอง'],admin:['crown','ผู้ดูแล']}
 export const mapKey=i=>i===10?'dungeon':i===11?'arena':'map'+i
 export const activity=({me:m})=>m.dungeon?(m.dungeon.cleared?'พิชิตแล้ว • ออก':'ดันเจี้ยน '+Math.ceil(m.dungeon.left)+' วิ'):m.arena?'ทีม '+m.team+' • '+Math.ceil(m.arena.left)+' วิ':m.social?.xpRate===2?'EXP ×2':''
-export function uiKey({me:m,panel:p}){if(!m)return "";return JSON.stringify([m.lv,m.gold,m.prog,m.gear,m.job,m.pet,m.zone,m.social])}
+export function uiKey({me:m,panel:p}){if(!m)return "";return JSON.stringify([m.lv,m.gold,m.prog,m.bag,m.gear,m.job,m.pet,m.zone,m.social])}
 export function renderUI(a){
  const {content:c,panel:p,me:m,ico,esc,art,send,$,open,offline}=a
  const g=m?.prog,s=m?.social
@@ -59,7 +60,20 @@ export function renderUI(a){
  line(['wood','ore','herb','crystal'].map(k=>materials[k]+' '+g[k]).join(' • ')+' • '+m.gold+' ทอง')
  recipes.forEach((r,i)=>add((materials[r.key]||'ยา')+' ×'+r.qty+' • '+Object.entries(r.cost).map(([k,v])=>materials[k]+v).join(' '),dev('craft',i)))
  line('ตีบวกอุปกรณ์ที่สวมอยู่ ใช้แร่ 1 ต่อครั้ง • ฝังอัญมณีแทนเม็ดเดิม')
- for(let [slot,v] of Object.entries(m.gear))if(v){line(v.name+' +'+(v.plus||0));add('ตีบวก '+20*((v.plus||0)+1)+' ทอง',dev('plus',0,slot));gems.forEach((gem,k)=>add(gem.name+' '+(g[gem.key]||0),dev('gem',k,slot)))}
+ line('ย้ายค่าตีบวกฟรีไปยังของช่องเดียวกันในกระเป๋าที่ไม่มีค่าบวก อัญมณีอยู่กับชิ้นเดิม')
+ for(const [slot,v] of Object.entries(m.gear))if(v){
+   line(tiers[v.rarity]+' • '+v.name+' +'+(v.plus||0))
+   const action=(a,target)=>()=>send('develop',{a,k:0,slot,source:v.id,target})
+   if(v.rarity>=4){
+     line('โบนัสสุ่ม • '+bonusText(v))
+     add('สุ่มโบนัสใหม่ • 100 ทอง + 1 ผลึก',action('reroll'))
+   }
+   if((v.plus||0)<15)add('ตีบวก '+20*((v.plus||0)+1)+' ทอง',dev('plus',0,slot))
+   gems.forEach((gem,k)=>add(gem.name+' '+(g[gem.key]||0),dev('gem',k,slot)))
+   if(v.plus>0)m.bag.forEach((t,n)=>{
+     if(t.slot===slot&&!t.plus)add('ย้าย +'+v.plus+' → #'+(n+1)+' '+tiers[t.rarity]+' '+esc(t.name),action('transfer',t.id))
+   })
+ }
  }else if(p==='pets'){
  add(g.armed?'พร้อมจับตัวถัดไปเมื่อปราบได้ ยกเว้นบอส':'วางบ่วงดาว ×'+g.trap,dev('trap'))
  for(let [k,v] of Object.entries(g.pets))add(art('e'+k)+enemies[k].name+' Lv.'+v,dev('pet',+k),m.pet==k?'gold':'sub')

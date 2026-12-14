@@ -1142,7 +1142,7 @@ function avatar(c,d,img,w,h,u,t){
  c.restore()
  if(l.hair){for(let x of l.hair===1?[-.32]:[-.32,.28])disc(c,h*x,-h*.8,h*.105,['#ddd','#222','#fff','#a32','#edb847','#9674bc'][l.color])}
  if(l.face)sparkle(c,h*.05,-h*.59,h*.052,l.face===1?'#ef4033':'#44bdff')
- Object.values(d.gearView||{}).forEach((v,i)=>{if(v)sparkle(c,(-.22+.21*i)*h,-h*.32,h*.055,['#fff','#64fdb4','#509aff','#df85ff'][v.rarity])})
+ Object.values(d.gearView||{}).forEach((v,i)=>{if(v)sparkle(c,(-.25+.10*i)*h,-h*.32,h*.055,['#fff','#64fdb4','#509aff','#df85ff','#ffb450','#ff526e','#78fff3'][v.rarity])})
 }
 export async function drawPortrait(canvas,d){
  let img=asset('i'+costume(d));await img.decode()

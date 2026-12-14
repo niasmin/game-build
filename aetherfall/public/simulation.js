@@ -1,3 +1,4 @@
+import {slots,rarityFor,rollBonus} from './equipment.js'
 import {calendar,collect,recordKill} from './rewards.js'
 import { classes, enemies, quests, zones, keepInside, LEVEL_CAP, nodes, zoneXP } from './data.js';
 import {
@@ -216,16 +217,16 @@ export function createSimulation({ send, saveFile, readSave, writeSave, randomUU
   }
   const titles = ['แสงดาว','จันทรา','เพลิงนิล','สุริยัน','เหมันต์','วารี','วิญญาณ','นภา','อเวจี','อรุณา','ผลึก'];
   function loot(p, m) {
-    const slot = pick(['weapon','armor','ring']);
+    const slot = pick(Object.keys(slots));
     const roll = Math.random();
-    const rarity = m.kind >= 27 ? (Math.random() < .35 ? 3 : 2) : m.boss ? (roll < 0.2 ? 3 : 2) : roll < 0.01 ? 3 : roll < 0.09 ? 2 : roll < 0.38 ? 1 : 0;
-    const att = Math.ceil((m.lv + 4) * [1,1.25,1.6,2][rarity]);
+    const rarity = rarityFor(m,roll);
+    const att = Math.ceil((m.lv + 4) * [1,1.25,1.6,2,2.15,2.3,2.5][rarity]);
     const price = 7 + att * 2;
     const item = {
-      id:randomUUID().slice(0, 13), slot, rarity, price, plus:0, gem:null,
-      name:({weapon:['ดาบ','ธนู','คทา'][p.cls], armor:'เกราะ', ring:'แหวน'})[slot] + titles[p.zone],
-      atk:slot === 'weapon' ? att : slot === 'ring' ? Math.ceil(att * .48) : 0,
-      def:slot === 'armor' ? Math.ceil(att * .66) : slot === 'ring' ? Math.ceil(att * .27) : 0,
+      id:randomUUID().slice(0, 13), slot, rarity, bonus:rollBonus(rarity), price, plus:0, gem:null,
+      name:(slot==='weapon'?['ดาบ','ธนู','คทา'][p.cls]:slots[slot]) + (titles[p.zone]||'ดารา'),
+      atk:slot === 'weapon' ? att : slot === 'ring' ? Math.ceil(att * .48) : slot==="pendant" ? Math.ceil(att*.23) : 0,
+      def:slot === 'armor' ? Math.ceil(att * .66) : slot === 'ring' ? Math.ceil(att * .27) : ["helm","boots"].includes(slot) ? Math.ceil(att*.18) : 0,
     };
     if (p.bag.length < BAG_CAP) {
       p.bag.push(item);

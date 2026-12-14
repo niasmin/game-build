@@ -1,3 +1,4 @@
+import {slots,tiers,starCount} from './equipment.js'
 import {controls} from './controls.js'
 import {audio} from './audio.js'
 import {classes, zones, enemies, quests} from './data.js'
@@ -490,8 +491,8 @@ function refreshHUD(){
   dot(me,'#fff',9)
 }
 
-const slots={weapon:'อาวุธ',armor:'เกราะ',ring:'แหวน'}
-function itemIcon(slot){return ico({weapon:classIcon[cls],armor:'shield',ring:'gem'}[slot])}
+
+function itemIcon(slot){return ico({weapon:classIcon[cls],armor:'shield',ring:'gem',boots:'compass',helm:'shield',pendant:'star'}[slot])}
 function panelKey(){
   const tab=external(panel)
   if(!['bag','quest','skills'].includes(panel))return tab.uiKey(api())
@@ -500,7 +501,7 @@ function panelKey(){
 }
 function itemInfo(item){
   const stats=progression.itemStats(item)
-  return `<div class="itemInfo r${item.rarity}">${itemIcon(item.slot)}<div>${esc(item.name)}${item.plus?' +'+item.plus:''}${item.gem!=null&&item.gem>=0?' '+ico('gem'):''}<small>${[stats.atk?'โจมตี +'+stats.atk:'',stats.def?'ป้องกัน +'+stats.def:'',stats.maxHp?'HP +'+stats.maxHp:''].filter(Boolean).join(' • ')}</small></div></div>`
+  return `<div class="itemInfo r${item.rarity}">${itemIcon(item.slot)}<div>${esc(item.name)}${item.plus?' +'+item.plus:''}${item.gem!=null&&item.gem>=0?' '+ico('gem'):''}<small>${tiers[item.rarity]} • ${[stats.atk?'โจมตี +'+stats.atk:'',stats.def?'ป้องกัน +'+stats.def:'',stats.maxHp?'HP +'+stats.maxHp:''].filter(Boolean).join(' • ')}</small></div></div>`
 }
 function fillPanel(type){
   lastPanelKey=panelKey()
@@ -515,6 +516,7 @@ function fillPanel(type){
     unread=false
     content.innerHTML=`<div class="totals">${ico('sword')}${me.atk}　${ico('shield')}${me.def}<span></span>${ico('coins')}${me.gold} ทอง</div>
       <div class="gear">${Object.entries(me.gear).map(([slot,v])=>v?itemInfo(v):`<div class="itemInfo empty">${itemIcon(slot)}${slots[slot]}</div>`).join('')}</div>
+      <div class="starSet"><b>เซตดารา ${starCount(me.gear)}/6</b> • ระดับตำนานขึ้นไปทุกชนิด<br>${['1 ชิ้น ดูดเลือด 3%','2 ชิ้น HP +150','4 ชิ้น ป้องกัน +20','6 ชิ้น โจมตี +40'].map((t,i)=>starCount(me.gear)>=[1,2,4,6][i]?'<strong>'+t+'</strong>':t).join(' · ')}</div>
       <div class="bagLinks"><button data-modal="forge" class="sub">${ico('hammer')}โรงตีเหล็ก</button><button class="sub" data-modal="souls">${ico('orbit')}วิญญาณดารา</button></div>
       <div class="totals shop">${ico('flask-round')} ยาฟื้นพลัง × ${me.potions}<span></span><button class="sub" id="buy">ซื้อยา • 15 ทอง</button></div>
       <h3 class="lined">ไอเทม ${me.bag.length} / 24</h3>
