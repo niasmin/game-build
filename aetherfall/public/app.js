@@ -47,7 +47,7 @@ document.addEventListener('pointerdown',()=>audio.start(),{once:true})
 document.addEventListener('keydown',()=>audio.start(),{once:true})
 $('#volume').onclick=()=>{settings.muted=!settings.muted;volume();audio.play('click')}
 $$('[data-icon]').forEach(b=>b.innerHTML=ico(b.dataset.icon))
-if(isOffline) $('#serverLabel').textContent='10.0 • เดี่ยว'
+if(isOffline) $('#serverLabel').textContent='10.1 • เดี่ยว'
 let cls=0,session=null,state=null,world=null,uid=null,target=null,connecting=false,panel=''
 let account={},lookDraft={},activeNPC,backstack=[],noticeTimer,checking=false
 const chars=()=>account.username?account.chars:settings.chars

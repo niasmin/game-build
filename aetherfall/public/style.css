@@ -163,3 +163,15 @@ h1 img{height:1.48em;margin-right:.24em}
  .segments{width:40%}
  .stats{font-size:min(2.65vw,1.46vh)}
 }
+
+/* Cinematic portrait stage, keeping the face above the name field. */
+#scene{background:#081117}
+#vista{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(.7) saturate(.74)}
+@media(min-aspect-ratio:11/10){
+ #scene .hero{inset:0 auto auto 50%;translate:-50% 0;width:min(59vw,90vh);height:100%;object-fit:cover;object-position:center 10%;mask-image:linear-gradient(90deg,transparent,#000 24% 76%,transparent)}
+ .shade{background:linear-gradient(90deg,#060d14e8 0%,#09142077 24%,transparent 42% 59%,#09101ba1 76%,#070e17ea),linear-gradient(#040b1577,transparent 18% 65%,#060e19f5)}
+}
+@media(max-aspect-ratio:11/10){
+ #scene .hero{height:78%;object-fit:cover;object-position:center 14%}
+}
+.choice img{object-position:center 47%}

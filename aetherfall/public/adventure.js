@@ -59,7 +59,7 @@ export function renderUI(a){
    return
  }
  if(p==='news'){
-   c.innerHTML='<div class="summitHero"><b>Aetherfall • 10.0 Beta</b><br>ศึกสองนคร</div>'
+   c.innerHTML='<div class="summitHero"><b>Aetherfall • 10.1 Beta</b><br>ศึกสองนคร</div>'
    line('ใหม่ • ผจญภัยรอยแยกสุ่ม 5 ห้อง เลือกสายขั้น 3 และตกแต่งบ้าน')
    line('เดินชิดขอบซ้ายหรือขวาเพื่อข้ามแผนที่ที่ปลดล็อก หลังหยุดต่อสู้ 3 วินาที')
    line('เวิลด์บอสเกิดทุก 5 นาที • ต่อไป '+new Date((Math.floor(Date.now()/300000)+1)*300000).toLocaleTimeString('th-TH'))

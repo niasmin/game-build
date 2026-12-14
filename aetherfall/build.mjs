@@ -14,7 +14,7 @@ const html=read('index.html').replaceAll('crest.svg',uri('crest.svg','image/svg+
  .replace(/<link rel="preload".*>/,'')
  .replace(/<link href="style.css".*>/,()=>'<style>'+css+'</style>')
  .replace(/<link href="(?:game|adventure|progressUI|socialUI).css".*>/g,'')
- .replace(/src="art\/(hero\d).webp"/g,'data-art="$1"')
+ .replace(/src="art\/(hero\d|vista).webp"/g,'data-art="$1"')
  .replace(/<script type="module".*<\/script>/,()=>`<!--${notices}-->
 <script>window.assets=${JSON.stringify(assets)};
 document.querySelectorAll('[data-art]').forEach(el=>el.src=window.assets[el.dataset.art]);

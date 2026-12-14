@@ -21,7 +21,7 @@ const isBoss = d => d.boss ?? (d.kind % 3 === 2 || d.kind===27);
 const floating = new Set([4,5,6,8,13,15,19,21,22,23,24,27,29]);
 const jobColor = ['#ffcd59','#ff3821','#c591ff','#59ff67','#ffbd3d','#ff4cbd','#9f59ff','#3fffee','#ffdf8c'];
 const font = '"Noto Sans Thai",sans-serif';
-const size = d => bodyHeights[d.kind] ?? 101;
+const size = d => bodyHeights[d.kind] ?? 114;
 
 function asset(key) {
   const img = new Image();
@@ -156,7 +156,7 @@ export class World {
       this.last = 0;
       this.enter = t;
       this.objects = next===9 ? townsfolk.map(([id,name,x,y],i)=>({
-        npc:id,name,x,y,originX:x,originY:y,index:i,h:96,img:this.image('npc'+(i%5))
+        npc:id,name,x,y,originX:x,originY:y,index:i,h:96,img:this.image(['i110','i000','i210','i010','i100','i200'][i%6])
       })) : [];
     }
     if (next!==9) {
@@ -353,6 +353,7 @@ export class World {
       if (e.type === 'stars') starField(ctx,e,(t-e.t)/e.life);
     }
     for (const u of units) {
+      sunShadow(ctx,u,this.sky)
       ground(ctx,u,t,u === hero,u.data.id === target);
     }
     const actors = [...units,...this.objects];
@@ -626,6 +627,30 @@ function movePing(ctx,e,p) {
   ctx.restore();
 }
 
+const silhouettes = new WeakMap()
+function sunShadow(ctx,u,sky){
+  const img=u.img
+  if(!img?.naturalWidth||u.data.dead||u.gone)return
+  let stamp=silhouettes.get(img)
+  if(!stamp){
+    stamp=document.createElement('canvas')
+    stamp.width=144;stamp.height=144
+    const g=stamp.getContext('2d')
+    g.drawImage(img,0,0,144,144)
+    g.globalCompositeOperation='source-in'
+    g.fillStyle='#131211';g.fillRect(0,0,144,144)
+    silhouettes.set(img,stamp)
+  }
+  const d=u.data,h=size(d),w=h*img.naturalWidth/img.naturalHeight
+  const low=sky.kind==='indoor'||sky.night||sky.kind==='rain'
+  ctx.save()
+  ctx.translate(u.x,u.y)
+  ctx.globalAlpha=low?.24:.37
+  ctx.transform(d.dir||1,0,low?-.21:-.59,low?-.19:-.41,0,0)
+  ctx.drawImage(stamp,-w*.5,-h,w,h)
+  ctx.restore()
+}
+
 function ground(ctx,u,t,hero,target) {
   const d = u.data;
   const r = size(d) * (d.kind === 1 ? .55 : .39);
@@ -635,10 +660,11 @@ function ground(ctx,u,t,hero,target) {
   light(ctx,0,1,r*1.54,'#051219',r*.53);
   ctx.scale(1,.41);
   if (target || (hero && !d.dead)) {
-    const c = target ? '#ffb42e' : '#58fbd9';
+    const c = target ? '#ffb42e' : '#ffdf99';
+    if(!target)ctx.globalAlpha=.48
     const ring = r+7;
     arc(ctx,0,0,ring,'#14243099',9);
-    arc(ctx,0,0,ring,c,5);
+    arc(ctx,0,0,ring,c,target?5:2);
     arc(ctx,0,0,ring,'#ffffec',2);
     ctx.rotate(t * (target ? 1.1 : .44));
     for (let i=0; i<4; i++) {
@@ -719,7 +745,7 @@ function body(ctx,u,t,hero) {
       ctx.rotate([.07,-.13,-.25][d.cls]*attack+jog*[.04,.08,-.04][d.cls]*stride)
     }
   }
-  if(attack&&d.cls!=null){
+  if(attack>.01&&d.cls!=null){
     const dye=['#ffd376','#7fffd7','#c5a6ff'][d.cls]
     arc(ctx,0,-h*.45,h*(.48+.45*attack),dye,4,-1.7+attack,2.1)
   }
@@ -1205,13 +1231,13 @@ function avatar(c,d,img,w,h,u,t=0){
  if(plus||d.job>=0){c.shadowColor=jobColor[d.job]||'#ffbd3a';c.shadowBlur=10+plus}
  c.filter='hue-rotate('+[0,50,120,170,230,300][l.color]+'deg)'
  const a=u?.atlas
- if(!d.dead&&a?.naturalWidth&&l.sex===Number(d.cls>0)&&d.job<0&&(u.speed>.2||t-u.attack<.38)){
- let i=t-u.attack<.38?4*(u.slot?2:1)+Math.floor((t-u.attack)*10):Math.floor(t*10)%4
- c.drawImage(a,i%4*362,Math.floor(i/4)*362,362,362,-h*.59,-h*1.1,h*1.18,h*1.18)
+ if(!d.dead&&a?.naturalWidth&&l.sex===Number(d.cls>0)&&(u.speed>.2||t-u.attack<.38)){
+ const i=t-u.attack<.38?(t-u.attack<.14?2:3):Math.floor(u.stride/Math.PI)%2
+ c.drawImage(a,i*362,0,362,362,-h*.51,-h*1.01,h*1.02,h*1.02)
  }else c.drawImage(img,-w/2,-h,w,h)
  c.restore()
- if(l.hair){for(let x of l.hair===1?[-.32]:[-.32,.28])disc(c,h*x,-h*.8,h*.105,['#ddd','#222','#fff','#a32','#edb847','#9674bc'][l.color])}
- if(l.face)sparkle(c,h*.05,-h*.59,h*.052,l.face===1?'#ef4033':'#44bdff')
+ if(l.hair){for(let x of l.hair===1?[-.086]:[-.086,.06])disc(c,h*x,-h*.936,h*.043,['#ddd','#222','#fff','#a32','#edb847','#9674bc'][l.color])}
+ if(l.face)sparkle(c,h*.05,-h*.866,h*.023,l.face===1?'#ef4033':'#44bdff')
  const weapon=d.gearView?.weapon,armor=d.gearView?.armor
  const dyes=['#c7d9e9','#51e09e','#54aaff','#de80ff','#ffad45','#ff6262','#a3ffee']
  if(armor){
@@ -1222,8 +1248,8 @@ function avatar(c,d,img,w,h,u,t=0){
    }
    c.restore()
  }
- if(weapon){
-   c.save();c.translate(h*.19,-h*.34)
+ if(weapon&&!(a?.naturalWidth&&l.sex===Number(d.cls>0)&&(u.speed>.2||t-u.attack<.38))){
+   c.save();c.translate(h*.15,-h*.43)
    c.rotate(.75+sin((t-(u?.attack||0))*8)*.08)
    c.strokeStyle=dyes[weapon.rarity];c.lineWidth=h*.027
    c.shadowColor=weapon.plus>=10?'#ff6526':weapon.plus>=5?'#c690ff':c.strokeStyle
